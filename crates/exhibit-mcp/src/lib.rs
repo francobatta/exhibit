@@ -26,12 +26,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+pub mod bundle;
 pub mod setup;
 
-/// `mcp` and its two flags, the same from the window's exe and the CLI. Bare, it serves the library
+/// `mcp` and its flags, the same from the window's exe and the CLI. Bare, it serves the library
 /// on stdin and stdout until the client goes. `--check` starts this exe as a client would and
 /// reports whether the server answers. `--setup` writes the instructions that set an agent up
-/// into `data_dir` and prints the line that sends an agent to them. Answers the exit code.
+/// into `data_dir` and prints the line that sends an agent to them. `--bundle` writes the Claude
+/// Desktop extension into `data_dir` and prints its path. Answers the exit code.
 pub fn main(
     flag: Option<&str>,
     open: fn() -> CoreResult<Library>,
@@ -46,7 +48,7 @@ pub fn main(
                 1
             }
         },
-        Some("--check") | Some("--setup") => {
+        Some("--check") | Some("--setup") | Some("--bundle") => {
             let launch = match setup::Launch::current() {
                 Ok(l) => l,
                 Err(e) => {
@@ -54,6 +56,18 @@ pub fn main(
                     return 1;
                 }
             };
+            if flag == Some("--bundle") {
+                return match bundle::write_bundle(&launch, data_dir) {
+                    Ok(path) => {
+                        println!("{}", path.display());
+                        0
+                    }
+                    Err(e) => {
+                        eprintln!("exhibit mcp: could not write the Claude extension: {e}");
+                        1
+                    }
+                };
+            }
             if flag == Some("--setup") {
                 return match setup::write_instructions(&launch, data_dir) {
                     Ok(path) => {
@@ -72,7 +86,7 @@ pub fn main(
         }
         Some(other) => {
             eprintln!(
-                "exhibit mcp: unknown option {other}; use --check or --setup, or nothing to serve"
+                "exhibit mcp: unknown option {other}; use --check, --setup or --bundle, or nothing to serve"
             );
             2
         }
@@ -97,12 +111,15 @@ pub fn serve(open: fn() -> CoreResult<Library>) -> std::io::Result<()> {
     })
 }
 
-const INSTRUCTIONS: &str = "Exhibit is the owner's home-theatre gallery of their own films and shows, played in mpv. \
-These tools read and curate that library; none touches the media files. \
-Every id comes from these tools: never make one up. Keywords are TMDB's, in English. \
-Start with library_overview. To recommend, use search_library and similar_works and give the owner the facts they return as reasons. \
-Writes are limited to: watched and loved marks, the taste profile, exhibitions (shelves on the owner's Home screen), \
-matches in needs review, and play (starts mpv on the owner's screen; ask before playing).";
+const INSTRUCTIONS: &str = "Exhibit is the owner's home-theatre gallery: their own films and shows on this PC, played in mpv on their TV. \
+Use these tools whenever they talk about their films or shows, what to watch, or Exhibit itself. \
+Call library_overview once at the start: it says what the library holds and gives their taste profile. \
+Recommend from their library unless they ask otherwise: two to four picks that can play now (available: true), mostly unwatched, \
+each with one line of why drawn from what the tools return (a director, a keyword, a link to something they loved). Keep it short; they may be reading from a sofa. \
+Every id comes from these tools: never make one up. Keywords are TMDB's, in English, whatever language you speak. \
+play starts a work on their screen, through Exhibit's window when it is open: play only when they ask or agree. \
+Writes are limited to Exhibit's own state: watched and loved marks, the taste profile, exhibitions (shelves on their Home screen) and matches in Needs review. \
+Nothing here touches their media files.";
 
 #[derive(Clone)]
 pub struct Exhibit {
@@ -120,6 +137,11 @@ impl Exhibit {
             tool_router: Self::tool_router(),
             prompt_router: Self::prompt_router(),
         }
+    }
+
+    /// Every tool this server offers, as a client lists them.
+    pub fn tool_list() -> Vec<rmcp::model::Tool> {
+        Self::tool_router().list_all()
     }
 
     fn lib(&self) -> MutexGuard<'_, Library> {
@@ -347,6 +369,9 @@ pub struct PlayParams {
     pub resume: bool,
 }
 
+/// How long play waits for Exhibit's window to take a play before starting mpv itself.
+const PLAY_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
 fn yes() -> bool {
     true
 }
@@ -493,8 +518,9 @@ fn list(items: &[ItemSummary]) -> Value {
 #[tool_router]
 impl Exhibit {
     #[tool(
+        title = "Look over the library",
         description = "Start here. What the library holds: counts, the genres, keywords, directors and decades most present, what was watched lately, the owner's taste profile, the exhibitions hanging on Home, and which services are connected.",
-        annotations(read_only_hint = true)
+        annotations(read_only_hint = true, open_world_hint = false)
     )]
     fn library_overview(&self) -> Result<CallToolResult, McpError> {
         let lib = self.lib();
@@ -540,8 +566,9 @@ impl Exhibit {
     }
 
     #[tool(
+        title = "Search the library",
         description = "Find works by text and filters (genres, TMDB keywords, people in any role, years, runtime, watched state, loved, availability, picture size, audio language, the owner's Letterboxd activity), sorted as asked. Answers brief records; use get_work for one in full.",
-        annotations(read_only_hint = true)
+        annotations(read_only_hint = true, open_world_hint = false)
     )]
     fn search_library(
         &self,
@@ -556,16 +583,18 @@ impl Exhibit {
     }
 
     #[tool(
+        title = "Look at a film or show",
         description = "One work in full: description, genres, keywords, director, writer, cinematographer, composer, cast, public scores, awards, the owner's ratings and review, play state, files and languages, and for a show its next episode.",
-        annotations(read_only_hint = true)
+        annotations(read_only_hint = true, open_world_hint = false)
     )]
     fn get_work(&self, Parameters(p): Parameters<WorkId>) -> Result<CallToolResult, McpError> {
         reply(self.lib().item(p.id).map(|d| full(&d)))
     }
 
     #[tool(
+        title = "Find similar works",
         description = "The works in the library most like one, best first, each with what links them: TMDB recommends one after the other, the same person in the same role, shared keywords, shared genres. Scored offline.",
-        annotations(read_only_hint = true)
+        annotations(read_only_hint = true, open_world_hint = false)
     )]
     fn similar_works(
         &self,
@@ -590,8 +619,9 @@ impl Exhibit {
     }
 
     #[tool(
+        title = "Read a Home shelf",
         description = "One of Home's shelves.",
-        annotations(read_only_hint = true)
+        annotations(read_only_hint = true, open_world_hint = false)
     )]
     fn list_shelf(
         &self,
@@ -612,8 +642,9 @@ impl Exhibit {
     }
 
     #[tool(
+        title = "Read what was played",
         description = "What was played in Exhibit lately, newest first, with when (unix seconds).",
-        annotations(read_only_hint = true)
+        annotations(read_only_hint = true, open_world_hint = false)
     )]
     fn viewing_history(
         &self,
@@ -633,15 +664,18 @@ impl Exhibit {
     }
 
     #[tool(
+        title = "Read the taste profile",
         description = "The owner's taste profile: plain text kept by agents and readable and editable by the owner.",
-        annotations(read_only_hint = true)
+        annotations(read_only_hint = true, open_world_hint = false)
     )]
     fn get_taste_profile(&self) -> Result<CallToolResult, McpError> {
         reply(self.lib().taste_profile().map(|t| json!({ "text": t })))
     }
 
     #[tool(
-        description = "Replace the owner's taste profile. Write what their history, loved works and ratings show, in plain words; never invent."
+        title = "Update the taste profile",
+        description = "Replace the owner's taste profile. Write what their history, loved works and ratings show, in plain words; never invent.",
+        annotations(destructive_hint = false, open_world_hint = false)
     )]
     fn set_taste_profile(
         &self,
@@ -655,8 +689,9 @@ impl Exhibit {
     }
 
     #[tool(
+        title = "List the exhibitions",
         description = "The exhibitions hanging on the owner's Home screen, each with its works and notes.",
-        annotations(read_only_hint = true)
+        annotations(read_only_hint = true, open_world_hint = false)
     )]
     fn list_exhibitions(&self) -> Result<CallToolResult, McpError> {
         reply(self.lib().exhibitions().map(|all| {
@@ -677,7 +712,9 @@ impl Exhibit {
     }
 
     #[tool(
-        description = "Hang an exhibition on the owner's Home screen: a title, a wall text and 3 to 24 films or shows the owner has, each with a short note. Give an id to replace that exhibition. Six hang at most; a new one takes down the oldest."
+        title = "Hang an exhibition",
+        description = "Hang an exhibition on the owner's Home screen: a title, a wall text and 3 to 24 films or shows the owner has, each with a short note. Give an id to replace that exhibition. Six hang at most; a new one takes down the oldest.",
+        annotations(destructive_hint = false, open_world_hint = false)
     )]
     fn hang_exhibition(
         &self,
@@ -704,7 +741,15 @@ impl Exhibit {
         )
     }
 
-    #[tool(description = "Take an exhibition down from Home.")]
+    #[tool(
+        title = "Take down an exhibition",
+        description = "Take an exhibition down from Home.",
+        annotations(
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
     fn take_down_exhibition(
         &self,
         Parameters(p): Parameters<WorkId>,
@@ -717,8 +762,13 @@ impl Exhibit {
     }
 
     #[tool(
+        title = "Mark watched",
         description = "Mark a work watched (on: true) or not watched (on: false). For a show, every episode.",
-        annotations(idempotent_hint = true)
+        annotations(
+            idempotent_hint = true,
+            destructive_hint = false,
+            open_world_hint = false
+        )
     )]
     fn set_watched(
         &self,
@@ -732,8 +782,13 @@ impl Exhibit {
     }
 
     #[tool(
+        title = "Mark loved",
         description = "Mark a work loved (on: true) or not (on: false).",
-        annotations(idempotent_hint = true)
+        annotations(
+            idempotent_hint = true,
+            destructive_hint = false,
+            open_world_hint = false
+        )
     )]
     fn set_loved(&self, Parameters(p): Parameters<MarkParams>) -> Result<CallToolResult, McpError> {
         reply(
@@ -744,8 +799,9 @@ impl Exhibit {
     }
 
     #[tool(
+        title = "List files to review",
         description = "Files Exhibit could not identify surely, each with its path and TMDB's best candidates. Resolve one with apply_match, or move it to Other with move_to_other; leave it when unsure.",
-        annotations(read_only_hint = true)
+        annotations(read_only_hint = true, open_world_hint = false)
     )]
     fn needs_review(&self) -> Result<CallToolResult, McpError> {
         reply(self.lib().needs_review().map(|all| {
@@ -767,7 +823,9 @@ impl Exhibit {
     }
 
     #[tool(
-        description = "Match a work in needs review to a TMDB film or show, for good. Only when the file's name, year and length agree with it."
+        title = "Match a file",
+        description = "Match a work in needs review to a TMDB film or show, for good. Only when the file's name, year and length agree with it.",
+        annotations(destructive_hint = false, open_world_hint = false)
     )]
     fn apply_match(
         &self,
@@ -785,7 +843,9 @@ impl Exhibit {
     }
 
     #[tool(
-        description = "Move a work to Other: not a film or show (a concert, a home video, an extra)."
+        title = "Move to Other",
+        description = "Move a work to Other: not a film or show (a concert, a home video, an extra).",
+        annotations(destructive_hint = false, open_world_hint = false)
     )]
     fn move_to_other(&self, Parameters(p): Parameters<WorkId>) -> Result<CallToolResult, McpError> {
         reply(
@@ -796,7 +856,9 @@ impl Exhibit {
     }
 
     #[tool(
-        description = "Play a work in mpv on the owner's screen, resuming by default; for a show, its next episode. It answers at once; Exhibit records how far it got when mpv closes. Ask the owner first."
+        title = "Play on the TV",
+        description = "Play a work on the owner's screen, resuming by default; for a show, its next episode. When Exhibit's window is open it plays there, as if the owner pressed Play; otherwise mpv starts on its own. It answers at once; Exhibit records how far it got when mpv closes. Ask the owner first.",
+        annotations(destructive_hint = false, open_world_hint = false)
     )]
     fn play(&self, Parameters(p): Parameters<PlayParams>) -> Result<CallToolResult, McpError> {
         // A film that cannot play says why now, not from a thread no one hears.
@@ -814,6 +876,17 @@ impl Exhibit {
                 json!({ "playing": false, "why": "its drive is not connected" }),
             ));
         }
+        // The open window plays it as if the owner had pressed Play there.
+        let dir = self.lib().data_dir().to_path_buf();
+        match exhibit_core::handoff::hand_to_window(&dir, p.id, p.resume, PLAY_WAIT) {
+            Ok(true) => {
+                return reply(Ok(
+                    json!({ "playing": true, "title": detail.item.title, "in": "Exhibit's window" }),
+                ));
+            }
+            Ok(false) => {}
+            Err(e) => eprintln!("exhibit mcp: could not reach Exhibit's window: {e}"),
+        }
         let open = self.open;
         std::thread::spawn(move || {
             if let Err(e) = open().and_then(|lib| lib.play(p.id, p.resume)) {
@@ -829,6 +902,7 @@ impl Exhibit {
     /// Curate an exhibition from the owner's collection and hang it on Home.
     #[prompt(
         name = "curate_exhibition",
+        title = "Curate an exhibition",
         description = "Curate a small exhibition from the owner's own films and shows and hang it on their Home screen."
     )]
     async fn curate_exhibition(&self, Parameters(a): Parameters<CurateArgs>) -> Vec<PromptMessage> {
@@ -852,6 +926,7 @@ impl Exhibit {
     /// Recommend what to watch now.
     #[prompt(
         name = "recommend",
+        title = "What should I watch?",
         description = "Recommend a few works from the owner's library for right now, with reasons."
     )]
     async fn recommend(&self, Parameters(a): Parameters<RecommendArgs>) -> Vec<PromptMessage> {
@@ -874,6 +949,7 @@ impl Exhibit {
     /// Write the owner's taste profile from their history.
     #[prompt(
         name = "update_taste_profile",
+        title = "Update my taste profile",
         description = "Write the owner's taste profile from what they watched, loved and rated."
     )]
     async fn update_taste_profile(&self) -> Vec<PromptMessage> {
@@ -887,6 +963,25 @@ impl Exhibit {
     }
 }
 
+/// Who this server is, as a client shows it: Exhibit's name and mark.
+fn server_info() -> Implementation {
+    use base64::Engine as _;
+    let icon = format!(
+        "data:image/png;base64,{}",
+        base64::engine::general_purpose::STANDARD.encode(bundle::ICON_PNG)
+    );
+    let mut info = Implementation::new("exhibit", env!("CARGO_PKG_VERSION"));
+    info.title = Some("Exhibit".to_string());
+    info.description =
+        Some("The owner's films and shows in Exhibit, their home-theatre gallery.".to_string());
+    info.icons = Some(vec![
+        rmcp::model::Icon::new(icon)
+            .with_mime_type("image/png")
+            .with_sizes(vec!["256x256".to_string()]),
+    ]);
+    info
+}
+
 #[tool_handler(router = self.tool_router)]
 #[prompt_handler(router = self.prompt_router)]
 impl ServerHandler for Exhibit {
@@ -897,7 +992,7 @@ impl ServerHandler for Exhibit {
                 .enable_prompts()
                 .build(),
         )
-        .with_server_info(Implementation::new("exhibit", env!("CARGO_PKG_VERSION")))
+        .with_server_info(server_info())
         .with_instructions(INSTRUCTIONS)
     }
 }

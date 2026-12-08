@@ -711,13 +711,19 @@
     }
   },
   "agentSetup": {
-    "title": "Connect your AI agent",
-    "body": "Claude Code, Codex or another AI agent on this computer can browse your collection with you, suggest what to watch and hang exhibitions on Home. Paste the setup prompt to your agent once; it does the rest.",
+    "title": "Connect Claude",
+    "body": "With Claude on this computer you can ask about your collection in a chat: what to watch tonight, something like a film you loved, an exhibition for Home. Exhibit adds itself to Claude in one press. Using another AI agent? Copy the setup prompt for it instead.",
     "copy": "Copy setup prompt",
     "copyAgain": "Copy again",
     "copied": "Setup prompt copied. Paste it to your agent.",
     "copyFailed": "Exhibit could not copy the setup prompt: {{reason}}",
     "settingsTitle": "AI agent",
-    "settingsNote": "Claude Code, Codex or another AI agent on this computer, browsing and curating with you. Paste the setup prompt to it once."
+    "settingsNote": "Claude, or another AI agent on this computer, browsing and curating with you. Add Exhibit to Claude in one press; for any other agent, paste the setup prompt to it once.",
+    "add": "Add to Claude",
+    "addAgain": "Add to Claude again",
+    "addOpened": "Claude is asking to install Exhibit. Press Install there, then start a new chat and ask away.",
+    "addShown": "Exhibit is waiting as Exhibit.mcpb in the folder that just opened. In Claude, open Settings, then Extensions, and drop it there.",
+    "addMissing": "Claude isn't on this computer yet. Get it free at claude.ai/download, then press Add to Claude again.",
+    "addFailed": "Exhibit could not add itself to Claude: {{reason}}"
   }
 }

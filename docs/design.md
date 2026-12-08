@@ -74,8 +74,9 @@ The project has failed, even if it works, when:
   open.
 - **Model calls run only in the window** (Vercel AI SDK); the core never calls a model. The agent's
   key lives in the Windows credential store.
-- **Play from the CLI or MCP:** passed to an open window if there is one (stage 3); otherwise the
-  caller launches mpv and waits to record position and watched state.
+- **Play from the CLI or MCP:** passed to the window open on the same library, which plays it as if
+  Play were pressed there (`window.lock` and `play-request.json` in the data directory); otherwise
+  the caller launches mpv and waits to record position and watched state.
 - Nothing runs in the background when the app is closed: no service, no tray icon.
 - **Services are adapters** (`crates/exhibit-letterboxd`, `-mdblist`, `-wikidata`, registered in
   `exhibit-services`) behind one neutral interface in `service.rs`. The core names no site; a test
@@ -202,13 +203,19 @@ designed empty, loading, offline and error states.
    has, with a title, a wall text and a note on each; at most six hang, as shelves on Home after
    Continue watching. A shelf opens with its wall text and who hung it, where three works would
    be; the note on the focused work sits above its placard, once the owner is on that shelf.
-   **Onboarding an agent** follows a hosted service's setup link (owner, 2026-11): one button,
-   "Copy setup prompt", on first run's last step and in Settings, copies one line that sends the
-   agent to `agent-setup.md`, written into the data directory on each copy for this exe and this
-   library; the file has the agent check the server (`mcp --check`), register it at user level in
-   its own client, and confirm. The program installs as `Exhibit.exe`, the path the file names;
-   a release ships the installer alone, no portable exe (owner, 2026-11).
-   Still to do: hand `play` to an open window instead of starting mpv itself.
+   **Claude Desktop is the benchmark** (owner, 2026-12): anyone opens a chat and asks. "Add to
+   Claude", first on first run's last step and in Settings, writes `Exhibit.mcpb` (a Claude Desktop
+   extension naming this exe and library; the dev library installs as its own "Exhibit (dev
+   library)") and starts Claude with it (`claude-desktop.exe`, else the `.mcpb` association,
+   else shown in its folder); Claude asks to install, and that is all. No config file is edited.
+   Tools and prompts carry plain titles for Claude's screens. Exhibit's window never uses the
+   owner's Claude subscription: Anthropic does not allow it, so the built-in agent stays on a key.
+   **Other agents** follow a hosted service's setup link (owner, 2026-11): "Copy setup prompt"
+   copies one line that sends the agent to `agent-setup.md`, written into the data directory on
+   each copy for this exe and this library; the file has the agent check the server
+   (`mcp --check`), register it at user level in its own client, and confirm. The program
+   installs as `Exhibit.exe`, the path both name; a release ships the installer alone, no
+   portable exe (owner, 2026-11).
 4. **Built-in agent** (Anthropic API through the Vercel AI SDK, owner's key, optional): one text box
    whose answers come back as a shelf with a line of reasoning each, not a chat. Agent matching,
    agent shelves on Home, a taste profile the owner can read and edit. Ask is shaped so stage 4

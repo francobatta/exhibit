@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod claude;
 mod commands;
 mod downloads;
 mod error;
@@ -61,6 +62,7 @@ fn main() {
             commands::similar,
             commands::exhibitions,
             commands::agent_prompt,
+            claude::add_to_claude,
             commands::item,
             commands::shelf,
             commands::needs_review,
@@ -147,5 +149,6 @@ fn setup(app: &mut App, windowed: bool) -> Result<(), Box<dyn std::error::Error>
         window.inner_size(1600.0, 900.0).fullscreen(true)
     };
     window.build()?;
+    playback::hear_requests(app.handle().clone(), exhibit_core::db::data_dir());
     Ok(())
 }

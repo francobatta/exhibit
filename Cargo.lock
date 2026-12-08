@@ -1319,6 +1319,7 @@ dependencies = [
 name = "exhibit-mcp"
 version = "0.0.4"
 dependencies = [
+ "base64 0.23.1",
  "exhibit-core",
  "rmcp",
  "schemars 1.2.3",
@@ -1326,6 +1327,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+ "zip",
 ]
 
 [[package]]

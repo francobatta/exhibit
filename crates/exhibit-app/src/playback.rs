@@ -137,6 +137,47 @@ fn ended(result: ApiResult<(PlayOutcome, Option<Id>)>) -> PlayEnded {
     }
 }
 
+/// A play an agent or the CLI asked this window for (`exhibit_core::handoff`), for the page to
+/// start as if the owner had pressed Play.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct PlayRequested {
+    pub id: Id,
+    pub resume: bool,
+}
+
+/// Says this window is open on the library in `dir`, then hears the plays asked of it for as long
+/// as it runs. Each brings the window to front and goes to the page, which plays it its own way.
+pub fn hear_requests(app: AppHandle, dir: std::path::PathBuf) {
+    let presence = match exhibit_core::handoff::announce(&dir) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("exhibit: plays from agents will not reach this window: {e}");
+            return;
+        }
+    };
+    thread::spawn(move || {
+        let _presence = presence;
+        loop {
+            thread::sleep(Duration::from_millis(250));
+            let Some(r) = exhibit_core::handoff::take(&dir) else {
+                continue;
+            };
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+            let asked = PlayRequested {
+                id: r.id,
+                resume: r.resume,
+            };
+            if let Err(e) = app.emit("play-requested", asked) {
+                eprintln!("exhibit: cannot emit play-requested: {e}");
+            }
+        }
+    });
+}
+
 /// A panic anywhere on the playback thread still frees the flag and tells the window.
 struct PanicGuard(AppHandle);
 

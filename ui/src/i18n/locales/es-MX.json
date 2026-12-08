@@ -40,5 +40,15 @@
   },
   "sorts": {
     "added": "Agregado"
+  },
+  "agentSetup": {
+    "body": "Con Claude en este equipo puedes preguntar por tu colección en un chat: qué ver esta noche, algo parecido a una película que te encantó, una exposición para Inicio. Exhibit se agrega a Claude con un solo botón. ¿Usas otro agente de IA? Cópiale el prompt de configuración.",
+    "add": "Agregar a Claude",
+    "addAgain": "Agregar a Claude otra vez",
+    "addOpened": "Claude te pide instalar Exhibit. Presiona Instalar ahí y empieza un chat nuevo.",
+    "addShown": "Exhibit espera como Exhibit.mcpb en la carpeta que se acaba de abrir. En Claude, abre Configuración, luego Extensiones, y suéltalo ahí.",
+    "addMissing": "Claude aún no está en este equipo. Descárgalo gratis en claude.ai/download y vuelve a presionar Agregar a Claude.",
+    "addFailed": "Exhibit no pudo agregarse a Claude: {{reason}}",
+    "settingsNote": "Claude, u otro agente de IA en este equipo, que recorre y cura la colección contigo. Agrega Exhibit a Claude con un botón; a cualquier otro agente, pégale el prompt de configuración una vez."
   }
 }

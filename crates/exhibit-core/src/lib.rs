@@ -6,6 +6,7 @@ pub mod error;
 pub mod exhibition;
 pub mod filter;
 pub mod freshen;
+pub mod handoff;
 pub mod identify;
 mod identify_show;
 pub mod lang;

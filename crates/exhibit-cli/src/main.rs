@@ -32,12 +32,16 @@ enum Command {
     /// Serve the library to an outside agent over MCP, on stdin and stdout, until it goes
     Mcp {
         /// Start this exe as an MCP client would and say whether the server answers
-        #[arg(long, conflicts_with = "setup")]
+        #[arg(long, conflicts_with_all = ["setup", "bundle"])]
         check: bool,
         /// Write the instructions that set an AI agent up with this server for good, and print
         /// the line to give the agent (the window's "Copy setup prompt")
-        #[arg(long)]
+        #[arg(long, conflicts_with = "bundle")]
         setup: bool,
+        /// Write Exhibit's Claude Desktop extension (Exhibit.mcpb) and print its path; dropped
+        /// into Claude's Settings > Extensions, it installs (the window's "Add to Claude")
+        #[arg(long)]
+        bundle: bool,
     },
     #[command(subcommand)]
     Source(SourceCmd),
@@ -89,7 +93,7 @@ enum Command {
         #[arg(long, default_value_t = 20)]
         limit: u32,
     },
-    /// Play in mpv; blocks until it exits
+    /// Play in mpv; blocks until it exits. With Exhibit's window open, the window plays it
     Play {
         id: Id,
         #[arg(long)]
@@ -411,11 +415,18 @@ impl KeyName {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    if let Command::Mcp { check, setup } = cli.command {
+    if let Command::Mcp {
+        check,
+        setup,
+        bundle,
+    } = cli.command
+    {
         let flag = if check {
             Some("--check")
         } else if setup {
             Some("--setup")
+        } else if bundle {
+            Some("--bundle")
         } else {
             None
         };

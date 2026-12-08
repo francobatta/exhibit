@@ -715,13 +715,19 @@
     }
   },
   "agentSetup": {
-    "title": "Conecta tu agente de IA",
-    "body": "Claude Code, Codex u otro agente de IA en este equipo puede recorrer tu colección contigo, sugerirte qué ver y colgar exposiciones en Inicio. Pégale el prompt de configuración una vez; él hace el resto.",
+    "title": "Conecta Claude",
+    "body": "Con Claude en este equipo puedes preguntar por tu colección en un chat: qué ver esta noche, algo parecido a una película que te encantó, una exposición para Inicio. Exhibit se añade a Claude con un solo botón. ¿Usas otro agente de IA? Cópiale el prompt de configuración.",
     "copy": "Copiar prompt de configuración",
     "copyAgain": "Copiar otra vez",
     "copied": "Prompt de configuración copiado. Pégaselo a tu agente.",
     "copyFailed": "Exhibit no pudo copiar el prompt de configuración: {{reason}}",
     "settingsTitle": "Agente de IA",
-    "settingsNote": "Claude Code, Codex u otro agente de IA en este equipo, que recorre y cura la colección contigo. Pégale el prompt de configuración una vez."
+    "settingsNote": "Claude, u otro agente de IA en este equipo, que recorre y cura la colección contigo. Añade Exhibit a Claude con un botón; a cualquier otro agente, pégale el prompt de configuración una vez.",
+    "add": "Añadir a Claude",
+    "addAgain": "Añadir a Claude otra vez",
+    "addOpened": "Claude te pide instalar Exhibit. Pulsa Instalar allí y empieza un chat nuevo.",
+    "addShown": "Exhibit espera como Exhibit.mcpb en la carpeta que se acaba de abrir. En Claude, abre Configuración, luego Extensiones, y suéltalo allí.",
+    "addMissing": "Claude aún no está en este equipo. Descárgalo gratis en claude.ai/download y vuelve a pulsar Añadir a Claude.",
+    "addFailed": "Exhibit no pudo añadirse a Claude: {{reason}}"
   }
 }

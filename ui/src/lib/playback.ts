@@ -101,13 +101,16 @@ function ended(p: PlayEnded, client: QueryClient): void {
   usePlayback.setState({ playing: null, next: onShow ? p.nextEpisode : null, failure: p.error });
 }
 
-/** Mount once: hears mpv exit. */
+/** Mount once: hears mpv exit, and plays an agent asks for as if Play had been pressed here. */
 export function usePlaybackSync(): void {
   const client = useQueryClient();
   useEffect(() => {
-    const off = api.onPlayEnded((p) => ended(p, client));
+    const offs = [
+      api.onPlayEnded((p) => ended(p, client)),
+      api.onPlayRequested((p) => void usePlayback.getState().start(p.id, p.resume)),
+    ];
     return () => {
-      void off.then((f) => f());
+      for (const off of offs) void off.then((f) => f());
     };
   }, [client]);
 }

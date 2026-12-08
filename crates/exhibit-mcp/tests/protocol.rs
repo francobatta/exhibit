@@ -195,3 +195,74 @@ async fn an_agent_explores_and_hangs_an_exhibition() {
     assert_eq!(one["director"], json!(["Michael Mann"]));
     assert_eq!(one["keywords"].as_array().unwrap().len(), 2);
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_chat_client_sees_exhibit_by_name_and_plays_through_the_window() {
+    let (data, _drive, lib) = library();
+    let dir = data.path().to_path_buf();
+    let (server_io, client_io) = tokio::io::duplex(1 << 16);
+    tokio::spawn(async move {
+        Exhibit::new(lib, never)
+            .serve(server_io)
+            .await
+            .unwrap()
+            .waiting()
+            .await
+            .unwrap();
+    });
+    let client = ().serve(client_io).await.unwrap();
+
+    // What Claude shows: the server's name and mark, and a plain title on every tool and prompt.
+    let info = client.peer_info().unwrap().server_info.clone().unwrap();
+    assert_eq!(info.title.as_deref(), Some("Exhibit"));
+    assert!(
+        info.icons
+            .as_ref()
+            .is_some_and(|i| i[0].src.starts_with("data:image/png;base64,"))
+    );
+    for t in client.list_all_tools().await.unwrap() {
+        assert!(t.title.is_some(), "{} has no title", t.name);
+    }
+    for p in client.list_all_prompts().await.unwrap() {
+        assert!(p.title.is_some(), "{} has no title", p.name);
+    }
+
+    // With the window open on this library, play goes to it and never starts mpv here.
+    let presence = exhibit_core::handoff::announce(&dir).unwrap();
+    let window = std::thread::spawn(move || {
+        for _ in 0..200 {
+            if let Some(r) = exhibit_core::handoff::take(&dir) {
+                return Some(r);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        None
+    });
+    let found: Value = serde_json::from_str(&text(
+        &client
+            .call_tool(
+                CallToolRequestParams::new("search_library")
+                    .with_arguments(json!({ "text": "Heat" }).as_object().unwrap().clone()),
+            )
+            .await
+            .unwrap(),
+    ))
+    .unwrap();
+    let heat = found[0]["id"].as_i64().unwrap();
+    let played = client
+        .call_tool(
+            CallToolRequestParams::new("play").with_arguments(
+                json!({ "id": heat, "resume": false })
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            ),
+        )
+        .await
+        .unwrap();
+    let played: Value = serde_json::from_str(&text(&played)).unwrap();
+    assert_eq!(played["in"], "Exhibit's window", "{played}");
+    let asked = window.join().unwrap().expect("the window was asked");
+    assert_eq!((asked.id, asked.resume), (heat, false));
+    drop(presence);
+}

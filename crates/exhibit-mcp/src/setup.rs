@@ -49,7 +49,7 @@ impl Launch {
 }
 
 /// Without Windows' `\\?\` prefix, which clients and shells read badly.
-fn plain_path(p: PathBuf) -> PathBuf {
+pub(crate) fn plain_path(p: PathBuf) -> PathBuf {
     match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
         Some(rest) if !rest.starts_with("UNC\\") => PathBuf::from(rest),
         _ => p,
@@ -148,8 +148,11 @@ pub fn instructions(launch: &Launch) -> String {
     }
     let _ = writeln!(
         p,
-        "   - Claude Desktop: in `claude_desktop_config.json` (Settings > Developer > Edit Config; usually `%APPDATA%\\Claude\\claude_desktop_config.json`), add this under `mcpServers`, keeping what is there: `\"exhibit\": {desktop}`. \
-         Then the user must quit Claude Desktop fully (right-click its tray icon > Quit) and open it again."
+        "   - Claude Desktop: best as an extension. Run `{exe} mcp --bundle` (through cmd from PowerShell, as above); it writes `Exhibit.mcpb` and prints its path. \
+         Then start Claude with it: run `%LOCALAPPDATA%\\Microsoft\\WindowsApps\\claude-desktop.exe` with that path as its only argument, and Claude shows its Install window; ask the user to press Install there. \
+         Without that command, ask the user to drop the file into Claude's Settings > Extensions. Simpler still, the user can press Add to Claude in Exhibit's Settings > AI agent. \
+         Only if extensions are not available: in Claude, Settings > Developer > Edit Config opens `claude_desktop_config.json` (its folder differs between installs, so do not guess it); add this under `mcpServers`, keeping what is there: `\"exhibit\": {desktop}`, \
+         then the user must quit Claude Desktop fully (right-click its tray icon > Quit) and open it again."
     );
     let _ = writeln!(
         p,

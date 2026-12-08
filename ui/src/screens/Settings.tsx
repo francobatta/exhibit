@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { useScreenBackdrop } from "@/components/Backdrop";
 import { confirm } from "@/components/Dialog";
 import { FocusButton } from "@/components/FocusButton";
-import { useAgentSetup } from "@/components/AgentSetup";
+import { useAddToClaude, useAgentSetup, useClaudeNext } from "@/components/AgentSetup";
 import { useBrowse } from "@/components/FolderBrowser";
 import { Lamp } from "@/components/Lamp";
 import { ServiceMark } from "@/components/ServiceMark";
@@ -129,17 +129,27 @@ function Parts({ status, tools, part }: { status: LibraryStatus; tools: ToolStat
   );
 }
 
-/** The owner's AI agent: the button that copies its setup prompt. */
+/** The owner's AI agent: Claude in one press, or the setup prompt for any other agent. */
 function AgentPart() {
   const t = useT();
   const { copied, copy } = useAgentSetup();
+  const { added, add } = useAddToClaude();
+  const next = useClaudeNext(added);
   return (
     <Part title={t("agentSetup.settingsTitle")} note={t("agentSetup.settingsNote")}>
-      <FocusGroup id="agent-setup" orientation="horizontal" className="flex">
+      <FocusGroup id="agent-setup" orientation="horizontal" className="flex gap-4">
+        <FocusButton focusKey="agent-setup:claude" onSelect={add}>
+          {added ? t("agentSetup.addAgain") : t("agentSetup.add")}
+        </FocusButton>
         <FocusButton focusKey="agent-setup:copy" onSelect={copy}>
           {copied ? t("agentSetup.copyAgain") : t("agentSetup.copy")}
         </FocusButton>
       </FocusGroup>
+      {next && (
+        <p role="status" className="font-reading text-body leading-reading text-label">
+          {next}
+        </p>
+      )}
     </Part>
   );
 }
