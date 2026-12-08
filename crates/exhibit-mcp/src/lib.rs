@@ -4,9 +4,11 @@
 //! the core does not check. Answers are compact JSON, with empty and false fields left out, so an
 //! agent spends its tokens on the library and not on the wrapping.
 
+use exhibit_core::curator::NewSpotlight;
 use exhibit_core::exhibition::{
-    Hang, MAX_NOTE, MAX_TITLE, MAX_WALL_TEXT, MAX_WORKS, MIN_WORKS, NewExhibition,
+    Hang, MAX_EXHIBITIONS, MAX_NOTE, MAX_TITLE, MAX_WALL_TEXT, MAX_WORKS, MIN_WORKS, NewExhibition,
 };
+use exhibit_core::insights::PeopleOrder;
 use exhibit_core::model::{Id, ItemKind, Person};
 use exhibit_core::query::{ItemDetail, ItemSummary, SearchQuery, Shelf};
 use exhibit_core::{Library, Result as CoreResult};
@@ -131,14 +133,17 @@ pub fn serve(open: fn() -> CoreResult<Library>) -> std::io::Result<()> {
 }
 
 const INSTRUCTIONS: &str = "Exhibit is the owner's home-theatre gallery: their own films and shows on this PC, played in mpv on their TV. \
-Use these tools whenever they talk about their films or shows, what to watch, or Exhibit itself. \
-Call library_overview once at the start: it says what the library holds and gives their taste profile. \
-Recommend from their library unless they ask otherwise: two to four picks that can play now (available: true), mostly unwatched, \
-each with one line of why drawn from what the tools return (a director, a keyword, a link to something they loved). \
+Exhibit recommends nothing by itself: you are its curator. Use these tools whenever they talk about their films or shows, what to watch, or Exhibit itself. \
+Call library_overview once at the start: it gives the library, their taste profile, what stands on Home, and the moment (local time, weekday, time zone). \
+Read the moment as a programmer would: the hour (a short film late at night, a long one on a free afternoon), the weekday, the season and holidays where they live (judge the hemisphere from the time zone), and fit the picks to it. \
+Recommend from their library unless they ask otherwise: two to four picks that can play now (not offline), mostly unwatched, \
+each with one line of why drawn from what the tools return (a director, a keyword, a thread to something they loved, a lead from curation_leads). \
+Check past_picks before suggesting: do not put forward again what they passed over lately, and learn from what they played. \
 Present picks with show_works, which hangs them as posters in the chat with your notes, then add a sentence or two; keep it short, they may be reading from a sofa. \
-Every id comes from these tools: never make one up. Keywords are TMDB's, in English, whatever language you speak. \
+Home is yours to arrange: set_spotlight puts one work forward with your headline and line of why, and hang_exhibition hangs shelves; give each a time to come down (for_hours, for_days) when it belongs to a moment. \
+Every id comes from these tools: never make one up. Keywords are TMDB's, in English, whatever language you speak; write titles, headlines and notes in the owner's language. \
 play starts a work on their screen, through Exhibit's window when it is open: play only when they ask or agree. \
-Writes are limited to Exhibit's own state: watched and loved marks, the taste profile, exhibitions (shelves on their Home screen) and matches in Needs review. \
+Writes are limited to Exhibit's own state: watched and loved marks, the taste profile, the spotlight, exhibitions (shelves on their Home screen) and matches in Needs review. \
 Nothing here touches their media files.";
 
 #[derive(Clone)]
@@ -363,6 +368,65 @@ pub struct HangParams {
     pub works: Vec<HangWork>,
     /// Who curated it ("Claude"), shown as its curator.
     pub curator: Option<String>,
+    /// How many days it hangs before it comes down by itself (0.25 for tonight, 3 for a long
+    /// weekend, 30 for a season); leave out to hang until taken down.
+    pub for_days: Option<f64>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SpotlightParams {
+    /// The film or show to put forward, by id.
+    pub id: Id,
+    /// A few words over its placard, at most 40 characters ("Tonight", "For a slow Sunday").
+    pub headline: String,
+    /// Why this work, now, in one line of at most 160 characters, from facts the tools returned.
+    #[serde(default)]
+    pub note: String,
+    /// How many hours it stands before Home goes back to what is under way (5 for an evening);
+    /// leave out to stand until replaced.
+    pub for_hours: Option<f64>,
+    /// Who chose it ("Claude").
+    pub curator: Option<String>,
+}
+
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RoleArg {
+    Director,
+    Writer,
+    Cinematographer,
+    Composer,
+    Editor,
+    Cast,
+}
+
+#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PeopleOrderArg {
+    /// The most works in the library first (the default).
+    Works,
+    /// The most works the owner has not seen first.
+    Unwatched,
+    /// The most works the owner has seen first.
+    Watched,
+    /// The owner's highest average rating first; only people with a rated work.
+    Rating,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct PeopleParams {
+    pub role: RoleArg,
+    pub order: Option<PeopleOrderArg>,
+    /// Only people with at least this many works in the library (default 2).
+    pub min_works: Option<u32>,
+    /// At most this many (default 25).
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ThreadsParams {
+    /// 2 to 40 work ids, from search_library or another tool.
+    pub ids: Vec<Id>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -423,6 +487,20 @@ pub struct CurateArgs {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct DoubleArgs {
+    /// What should tie the two together ("cons and con men"); leave out to find a pair.
+    pub theme: Option<String>,
+    /// How many minutes they have for both.
+    pub minutes: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RetrospectiveArgs {
+    /// The director, actor or other person, by name.
+    pub person: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct RecommendArgs {
     /// The owner's mood or request, in their words.
     pub mood: Option<String>,
@@ -437,6 +515,19 @@ fn reply(r: CoreResult<Value>) -> Result<CallToolResult, McpError> {
     Ok(match r {
         Ok(v) => CallToolResult::success(vec![ContentBlock::text(v.to_string())]),
         Err(e) => CallToolResult::error(vec![ContentBlock::text(e.to_string())]),
+    })
+}
+
+/// Unix seconds `amount` units of `unit` seconds from now; `None` for none given. A time that is
+/// not to come is passed on as now, for the core to refuse in its own words.
+fn until(amount: Option<f64>, unit: f64) -> Option<i64> {
+    amount.map(|a| {
+        let now = exhibit_core::clock::local_now().unix;
+        if a.is_finite() && a > 0.0 {
+            now + (a * unit).round() as i64
+        } else {
+            now
+        }
     })
 }
 
@@ -559,7 +650,7 @@ fn list(items: &[ItemSummary]) -> Value {
 impl Exhibit {
     #[tool(
         title = "Look over the library",
-        description = "Start here. What the library holds: counts, the genres, keywords, directors and decades most present, what was watched lately, the owner's taste profile, the exhibitions hanging on Home, and which services are connected.",
+        description = "Start here. The moment (the owner's local time, weekday and time zone), what the library holds (counts, the genres, keywords, directors and decades most present), what was watched lately, the owner's taste profile, what stands on Home (the spotlight and the exhibitions) and which services are connected.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     fn library_overview(&self) -> Result<CallToolResult, McpError> {
@@ -576,6 +667,10 @@ impl Exhibit {
                 }
             }
             let history = lib.history(10)?;
+            let moment = exhibit_core::clock::local_now();
+            let spotlight = lib.spotlight()?.map(|s| {
+                lean(json!({ "id": s.item.id, "title": s.item.title, "headline": s.headline, "note": s.note, "until": s.until }))
+            });
             let services: Vec<String> = lib
                 .service_states()?
                 .into_iter()
@@ -589,6 +684,7 @@ impl Exhibit {
                     .collect()
             };
             Ok(lean(json!({
+                "moment": { "now": moment.now, "weekday": moment.weekday, "time_zone": moment.time_zone, "unix": moment.unix },
                 "counts": { "movies": status.counts.movies, "shows": status.counts.shows, "other": status.counts.other, "needs_review": status.counts.needs_review },
                 "language": status.language,
                 "services": services,
@@ -599,8 +695,9 @@ impl Exhibit {
                 "audio_languages": top(&facets.audio, 8),
                 "recently_watched": history.iter().map(|h| brief(&h.item)).collect::<Vec<_>>(),
                 "taste_profile": lib.taste_profile()?,
-                "exhibitions": lib.exhibitions()?.iter().map(|e| json!({ "id": e.id, "title": e.title, "works": e.works.len() })).collect::<Vec<_>>(),
-                "note": "Counts in lists are [value, how many works]."
+                "spotlight": spotlight,
+                "exhibitions": lib.exhibitions()?.iter().map(|e| lean(json!({ "id": e.id, "title": e.title, "works": e.works.len(), "until": e.until }))).collect::<Vec<_>>(),
+                "note": "Counts in lists are [value, how many works]. Times are unix seconds."
             })))
         })())
     }
@@ -743,6 +840,7 @@ impl Exhibit {
                             "title": e.title,
                             "wall_text": e.wall_text,
                             "curator": e.curator,
+                            "until": e.until,
                             "works": e.works.iter().map(|w| { let mut v = brief(&w.item); v["note"] = json!(w.note); v }).collect::<Vec<_>>(),
                         }))
                     })
@@ -753,7 +851,7 @@ impl Exhibit {
 
     #[tool(
         title = "Hang an exhibition",
-        description = "Hang an exhibition on the owner's Home screen: a title, a wall text and 3 to 24 films or shows the owner has, each with a short note. Give an id to replace that exhibition. Six hang at most; a new one takes down the oldest. The chat shows it as it hangs.",
+        description = "Hang an exhibition on the owner's Home screen: a title, a wall text and 3 to 24 films or shows the owner has, each with a short note. Give an id to replace that exhibition. Six hang at most; a new one takes down the oldest. Give for_days when it belongs to a moment (tonight, a weekend, a season) so it comes down by itself. The chat shows it as it hangs.",
         annotations(destructive_hint = false, open_world_hint = false),
         meta = wall::tool_meta()
     )]
@@ -774,6 +872,7 @@ impl Exhibit {
                 })
                 .collect(),
             curator: p.curator,
+            until: until(p.for_days, 86_400.0),
         };
         let lib = self.lib();
         let id = match lib.save_exhibition(&e) {
@@ -795,7 +894,7 @@ impl Exhibit {
 
     #[tool(
         title = "Show works on the wall",
-        description = "Show the owner works from their library as posters on a wall in the chat, each with a one-line note of why. Use it whenever you present picks or recommendations, then add a sentence or two; do not repeat every work in text. The owner can read each work's placard, press Play, or ask for more like it.",
+        description = "Show the owner works from their library as posters on a wall in the chat, each with a one-line note of why. Use it whenever you present picks or recommendations, then add a sentence or two; do not repeat every work in text. The owner can read each work's placard, press Play, or ask for more like it. Exhibit remembers what was shown, for past_picks.",
         annotations(read_only_hint = true, open_world_hint = false),
         meta = wall::tool_meta()
     )]
@@ -819,6 +918,10 @@ impl Exhibit {
             Ok(w) => w,
             Err(e) => return reply(Err(e)),
         };
+        let noted: Vec<(Id, &str)> = p.works.iter().map(|w| (w.id, w.note.as_str())).collect();
+        if let Err(e) = lib.remember_shown(&noted) {
+            eprintln!("exhibit mcp: could not note the picks shown: {e}");
+        }
         let shown: Vec<String> = works
             .iter()
             .map(|w| match w["year"].as_i64() {
@@ -831,6 +934,192 @@ impl Exhibit {
             json!({ "heading": p.title }),
             works,
         ))
+    }
+
+    #[tool(
+        title = "Put a work in the spotlight",
+        description = "Put one film or show forward on the owner's Home screen: it stands on the hero with your headline over its placard and your line of why, and Play has focus, so one press starts it. It replaces what stood there. Give for_hours when it belongs to a moment (an evening, a weekend) so Home goes back to what is under way after it. The chat shows it.",
+        annotations(destructive_hint = false, open_world_hint = false),
+        meta = wall::tool_meta()
+    )]
+    fn set_spotlight(
+        &self,
+        Parameters(p): Parameters<SpotlightParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let s = NewSpotlight {
+            id: p.id,
+            headline: p.headline,
+            note: p.note,
+            curator: p.curator,
+            until: until(p.for_hours, 3600.0),
+        };
+        let lib = self.lib();
+        if let Err(e) = lib.set_spotlight(&s) {
+            return reply(Err(e));
+        }
+        let works: Vec<Value> = wall::work(&lib, s.id, s.note.trim()).into_iter().collect();
+        Ok(wall::answer(
+            json!({ "spotlight": true, "until": s.until }),
+            json!({ "heading": s.headline.trim(), "curator": s.curator }),
+            works,
+        ))
+    }
+
+    #[tool(
+        title = "Clear the spotlight",
+        description = "Take the spotlight off Home's hero; Home then opens on what is under way, or on what came in last.",
+        annotations(
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    fn clear_spotlight(&self) -> Result<CallToolResult, McpError> {
+        reply(
+            self.lib()
+                .clear_spotlight()
+                .map(|was| json!({ "cleared": was })),
+        )
+    }
+
+    #[tool(
+        title = "Look at the people",
+        description = "The people in one role across the library (directors, writers, cinematographers, composers, editors or cast), each with how many of their works the owner has, has watched and loved, and the owner's average rating of them (0 to 1). Order by works, unwatched, watched or rating: unwatched finds the gaps, rating the favourites. Then search_library with people for their works.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    fn list_people(
+        &self,
+        Parameters(p): Parameters<PeopleParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let role = serde_json::to_value(&p.role)
+            .ok()
+            .and_then(|v| v.as_str().map(str::to_string))
+            .unwrap_or_default();
+        let order = match p.order {
+            None | Some(PeopleOrderArg::Works) => PeopleOrder::Works,
+            Some(PeopleOrderArg::Unwatched) => PeopleOrder::Unwatched,
+            Some(PeopleOrderArg::Watched) => PeopleOrder::Watched,
+            Some(PeopleOrderArg::Rating) => PeopleOrder::Rating,
+        };
+        reply(
+            self.lib()
+                .people(
+                    &role,
+                    order,
+                    p.min_works.unwrap_or(2),
+                    p.limit.unwrap_or(25).min(100),
+                )
+                .map(|list| {
+                    Value::Array(
+                        list.iter()
+                            .map(|p| {
+                                lean(json!({
+                                    "name": p.name,
+                                    "works": p.works,
+                                    "watched": p.watched,
+                                    "loved": p.loved,
+                                    "my_rating": p.my_rating.map(|r| (r * 100.0).round() / 100.0),
+                                }))
+                            })
+                            .collect(),
+                    )
+                }),
+        )
+    }
+
+    #[tool(
+        title = "Find leads in the collection",
+        description = "Where a curator might look: owned works waiting longest unplayed, works left half-way, the keywords of what the owner loved or rated highly, keywords with the most unseen works, directors partly seen, and directors with several works none of them seen. Facts, not picks: choose from them.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    fn curation_leads(&self) -> Result<CallToolResult, McpError> {
+        let aged = |list: &[exhibit_core::insights::Aged]| -> Vec<Value> {
+            list.iter()
+                .map(|a| {
+                    let mut v = brief(&a.item);
+                    v["since"] = json!(a.since);
+                    v
+                })
+                .collect()
+        };
+        let people = |list: &[exhibit_core::insights::PersonStat]| -> Vec<Value> {
+            list.iter()
+                .map(|p| json!([p.name, p.watched, p.works]))
+                .collect()
+        };
+        let counts = |list: &[exhibit_core::filter::Count<String>]| -> Vec<Value> {
+            list.iter().map(|c| json!([c.value, c.count])).collect()
+        };
+        reply(self.lib().leads().map(|l| {
+            lean(json!({
+                "waiting_longest": aged(&l.waiting_longest),
+                "left_unfinished": aged(&l.left_unfinished),
+                "loved_keywords": counts(&l.loved_keywords),
+                "unexplored_keywords": counts(&l.unexplored_keywords),
+                "directors_part_seen": people(&l.directors_part_seen),
+                "directors_unseen": people(&l.directors_unseen),
+                "note": "since: unix seconds it came in (waiting) or was last played (unfinished). Keywords are [keyword, works]. Directors are [name, watched, works]."
+            }))
+        }))
+    }
+
+    #[tool(
+        title = "Find what works share",
+        description = "What at least two of a set of works share: the same person in the same role, TMDB keywords, genres and the decade, the most widely shared first, each with the ids that share it. Use it to test whether a set belongs together and to write a wall text from facts.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    fn common_threads(
+        &self,
+        Parameters(p): Parameters<ThreadsParams>,
+    ) -> Result<CallToolResult, McpError> {
+        if !(2..=40).contains(&p.ids.len()) {
+            return Err(McpError::invalid_params(
+                format!("give 2 to 40 ids, not {}", p.ids.len()),
+                None,
+            ));
+        }
+        reply(self.lib().threads(&p.ids).map(|list| {
+            Value::Array(
+                list.iter()
+                    .map(|t| {
+                        lean(json!({ "kind": t.kind, "value": t.value, "role": t.role, "works": t.works }))
+                    })
+                    .collect(),
+            )
+        }))
+    }
+
+    #[tool(
+        title = "Read past picks",
+        description = "What agents put forward lately, newest first: works shown in a chat, put in the spotlight or hung in an exhibition, each with when (at), how (via), the note, and played_at when the owner played it afterwards. Do not repeat what they passed over; learn from what they played.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    fn past_picks(
+        &self,
+        Parameters(p): Parameters<LimitParams>,
+    ) -> Result<CallToolResult, McpError> {
+        reply(
+            self.lib()
+                .picks(p.limit.unwrap_or(30).min(200))
+                .map(|list| {
+                    Value::Array(
+                        list.iter()
+                            .map(|p| {
+                                let mut v = brief(&p.item);
+                                v["at"] = json!(p.at);
+                                v["via"] = json!(p.via);
+                                if !p.note.is_empty() {
+                                    v["note"] = json!(p.note);
+                                }
+                                if let Some(t) = p.played_at {
+                                    v["played_at"] = json!(t);
+                                }
+                                v
+                            })
+                            .collect(),
+                    )
+                }),
+        )
     }
 
     #[tool(
@@ -991,26 +1280,22 @@ impl Exhibit {
 
 #[prompt_router]
 impl Exhibit {
-    /// Curate an exhibition from the owner's collection and hang it on Home.
+    /// Arrange Home for this moment: the spotlight and exhibitions that fit it.
     #[prompt(
-        name = "curate_exhibition",
-        title = "Curate an exhibition",
-        description = "Curate a small exhibition from the owner's own films and shows and hang it on their Home screen."
+        name = "set_up_home",
+        title = "Set up my Home for now",
+        description = "Arrange the owner's Home screen for this moment: one work in the spotlight and a shelf or two that fit the hour, the day and the season, each coming down by itself when its moment passes."
     )]
-    async fn curate_exhibition(&self, Parameters(a): Parameters<CurateArgs>) -> Vec<PromptMessage> {
-        let theme = a.theme.map_or_else(
-            || "a theme the collection itself suggests".to_string(),
-            |t| format!("the theme \"{t}\""),
-        );
+    async fn set_up_home(&self) -> Vec<PromptMessage> {
         vec![PromptMessage::new_text(
             Role::User,
             format!(
-                "Curate an exhibition for my Exhibit library around {theme}.\n\
-                 1. Call library_overview and get_taste_profile.\n\
-                 2. Explore with search_library (keywords, people, years) and similar_works. Use only works I have; prefer ones I have not watched, with a few I loved as anchors.\n\
-                 3. Choose {MIN_WORKS} to 12 works (never more than {MAX_WORKS}) that belong together for a reason you can name from what the tools return.\n\
-                 4. Write a title (at most {MAX_TITLE} characters, a gallery title, not a sentence), a wall text (two or three sentences, at most {MAX_WALL_TEXT} characters, plain words, no superlatives), and a note for each work (at most {MAX_NOTE} characters: why it hangs here).\n\
-                 5. Call hang_exhibition with curator \"Claude\", then tell me what you hung and why, in a few lines."
+                "Set up my Exhibit Home for right now.\n\
+                 1. Call library_overview and read the moment: the hour, the weekday, the season and any holiday where I live (judge the hemisphere from the time zone). Note what already stands on Home.\n\
+                 2. Read get_taste_profile, past_picks (do not repeat what I passed over lately) and curation_leads.\n\
+                 3. Choose one work that fits this moment and can play now, and put it in the spotlight with set_spotlight: a headline of a few words that names the moment, a line of why from facts the tools returned, and for_hours until the moment passes.\n\
+                 4. Hang one or two exhibitions that fit it ({MIN_WORKS} to 12 works each) with hang_exhibition and for_days so they come down when they no longer fit; check each set with common_threads. Take down exhibitions you or another agent hung that no longer fit. At most {MAX_EXHIBITIONS} hang.\n\
+                 5. Tell me in two or three lines what Home now shows and why."
             ),
         )]
     }
@@ -1032,9 +1317,103 @@ impl Exhibit {
             Role::User,
             format!(
                 "Recommend three things to watch from my Exhibit library.{mood}{time}\n\
-                 Use library_overview, get_taste_profile, search_library (available: true, so they can play now) and similar_works. \
-                 For each pick give the title, year and one line of why, from facts the tools returned. Do not play anything."
+                 Read library_overview (the moment: the hour, the day, the season where I live), get_taste_profile and past_picks. \
+                 Explore with search_library (available: true, so they can play now), similar_works, list_people and curation_leads. \
+                 Show the three with show_works, each with one line of why from facts the tools returned, best first, then say in a sentence why these suit now. Do not play anything."
             ),
+        )]
+    }
+
+    /// Curate an exhibition from the owner's collection and hang it on Home.
+    #[prompt(
+        name = "curate_exhibition",
+        title = "Curate an exhibition",
+        description = "Curate a small exhibition from the owner's own films and shows and hang it on their Home screen."
+    )]
+    async fn curate_exhibition(&self, Parameters(a): Parameters<CurateArgs>) -> Vec<PromptMessage> {
+        let theme = a.theme.map_or_else(
+            || {
+                "a theme the collection itself suggests (curation_leads is a good place to look)"
+                    .to_string()
+            },
+            |t| format!("the theme \"{t}\""),
+        );
+        vec![PromptMessage::new_text(
+            Role::User,
+            format!(
+                "Curate an exhibition for my Exhibit library around {theme}.\n\
+                 1. Call library_overview and get_taste_profile.\n\
+                 2. Explore with search_library (keywords, people, years), similar_works and list_people. Use only works I have; prefer ones I have not watched, with a few I loved as anchors.\n\
+                 3. Choose {MIN_WORKS} to 12 works (never more than {MAX_WORKS}) that belong together for a reason you can name; check it with common_threads.\n\
+                 4. Write a title (at most {MAX_TITLE} characters, a gallery title, not a sentence), a wall text (two or three sentences, at most {MAX_WALL_TEXT} characters, plain words, no superlatives), and a note for each work (at most {MAX_NOTE} characters: why it hangs here).\n\
+                 5. Call hang_exhibition with curator \"Claude\" (and for_days if the theme belongs to a season or a date), then tell me what you hung and why, in a few lines."
+            ),
+        )]
+    }
+
+    /// Pair two works for one sitting.
+    #[prompt(
+        name = "double_feature",
+        title = "Plan a double feature",
+        description = "Pair two works from the owner's library that talk to each other, in the order to watch them."
+    )]
+    async fn double_feature(&self, Parameters(a): Parameters<DoubleArgs>) -> Vec<PromptMessage> {
+        let theme = a
+            .theme
+            .map_or_else(String::new, |t| format!(" Tie them together by: {t}."));
+        let time = a.minutes.map_or_else(
+            || " Read the moment in library_overview and make it fit tonight.".to_string(),
+            |m| format!(" Both together in at most {m} minutes."),
+        );
+        vec![PromptMessage::new_text(
+            Role::User,
+            format!(
+                "Plan a double feature from my Exhibit library.{theme}{time}\n\
+                 Use library_overview, get_taste_profile, search_library (available: true), similar_works and common_threads. \
+                 Prefer a pair where one throws light on the other: a source and its echo, one director in two moods, two answers to one question. \
+                 Show the pair with show_works, titled for the evening, first film first, each note saying what to watch for; then give the total running time and, from the local time, when it would end."
+            ),
+        )]
+    }
+
+    /// A person's work in the library, in order.
+    #[prompt(
+        name = "retrospective",
+        title = "Hang a retrospective",
+        description = "Hang a retrospective of one director, actor or other person from the works the owner has."
+    )]
+    async fn retrospective(
+        &self,
+        Parameters(a): Parameters<RetrospectiveArgs>,
+    ) -> Vec<PromptMessage> {
+        let person = a.person.trim().to_string();
+        vec![PromptMessage::new_text(
+            Role::User,
+            format!(
+                "Hang a retrospective of {person} from my Exhibit library.\n\
+                 1. search_library with people [\"{person}\"], sorted by year oldest first (descending: false); look at the ones that matter with get_work.\n\
+                 2. If fewer than {MIN_WORKS} works, say so and stop.\n\
+                 3. Hang them in order of release with hang_exhibition: the title is the name and the years, the wall text says in two or three sentences what runs through the work and where I stand with it (seen, loved, not yet), and each note says what that work adds.\n\
+                 4. Put the best one I have not seen in the spotlight with set_spotlight, for_hours 24.\n\
+                 5. Tell me in a few lines where to start."
+            ),
+        )]
+    }
+
+    /// The corners of the collection the owner has not explored.
+    #[prompt(
+        name = "blind_spots",
+        title = "Find my blind spots",
+        description = "Find the corners of the owner's collection they have not explored, and offer a way in to each."
+    )]
+    async fn blind_spots(&self) -> Vec<PromptMessage> {
+        vec![PromptMessage::new_text(
+            Role::User,
+            "Find the blind spots in my Exhibit library.\n\
+             Read curation_leads, list_people (director, ordered by unwatched), get_taste_profile and past_picks. \
+             Name three corners I own but have not explored (a director, a decade, a keyword or kind of story), each with the one work to start with and why it is the way in, from facts the tools returned. \
+             Show the three starting works with show_works, then offer to hang one corner as an exhibition."
+                .to_string(),
         )]
     }
 
@@ -1047,9 +1426,9 @@ impl Exhibit {
     async fn update_taste_profile(&self) -> Vec<PromptMessage> {
         vec![PromptMessage::new_text(
             Role::User,
-            "Update my taste profile in Exhibit. Read get_taste_profile, viewing_history, list_shelf loved, and search_library with rated: true sorted by my_rating; \
+            "Update my taste profile in Exhibit. Read get_taste_profile, viewing_history, past_picks, curation_leads, list_people (director and cast, ordered by rating, then by watched), list_shelf loved, and search_library with rated: true sorted by my_rating; \
              look at a few of those works with get_work. Then call set_taste_profile with at most 200 words in plain sentences: \
-             what I return to (directors, decades, kinds of story, keywords), what I rate low, and what I have not tried. Only what the data shows."
+             what I return to (directors, actors, decades, kinds of story, keywords), what I rate low, what I was offered and passed over, and what I have not tried. Only what the data shows."
                 .to_string(),
         )]
     }
