@@ -10,7 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { useState, type ReactNode } from "react";
 import { BackButton } from "@/components/BackButton";
-import { useAgentSetup } from "@/components/AgentSetup";
+import { useAddToChat, useAgentSetup } from "@/components/AgentSetup";
 import { FocusButton } from "@/components/FocusButton";
 import { useT } from "@/i18n";
 import { useBrowse } from "@/components/FolderBrowser";
@@ -287,34 +287,41 @@ function ScoresStep({ service, onNext }: { service: ServiceView; onNext: () => v
   );
 }
 
-/** The owner's AI agent: one button copies the setup prompt; once copied, it goes on, as after adding a folder. */
+/**
+ * The owner's AI agent: "Add to Claude" hands Exhibit to Claude Desktop in one press; another
+ * agent takes the setup prompt. Once either is done, the main button goes on, as after adding a
+ * folder, and the step says what to do in Claude.
+ */
 function AgentStep({ onNext }: { onNext: () => void }) {
   const t = useT();
   const { copied, copy } = useAgentSetup();
+  const { added, add, next, done: inChat } = useAddToChat();
+  const done = inChat || copied;
   return (
     <>
       <Heading title={t("agentSetup.title")}>
-        <p>{t("agentSetup.body")}</p>
+        <p>{next ?? t("agentSetup.body")}</p>
       </Heading>
       <Actions step="agent">
-        {copied ? (
-          <>
-            <FocusButton focusKey="first:agent:main" variant="solid" onSelect={onNext}>
-              {t("common.continue")}
-            </FocusButton>
-            <FocusButton focusKey="first:agent:again" onSelect={copy}>
-              {t("agentSetup.copyAgain")}
-            </FocusButton>
-          </>
+        {done ? (
+          <FocusButton focusKey="first:agent:main" variant="solid" onSelect={onNext}>
+            {t("common.continue")}
+          </FocusButton>
         ) : (
-          <>
-            <FocusButton focusKey="first:agent:main" variant="solid" onSelect={copy}>
-              {t("agentSetup.copy")}
-            </FocusButton>
-            <FocusButton focusKey="first:agent:skip" variant="plain" onSelect={onNext}>
-              {t("common.skip")}
-            </FocusButton>
-          </>
+          <FocusButton focusKey="first:agent:main" variant="solid" onSelect={() => add("claude")}>
+            {added.claude ? t("agentSetup.addAgain") : t("agentSetup.add")}
+          </FocusButton>
+        )}
+        <FocusButton focusKey="first:agent:chatgpt" onSelect={() => add("chatgpt")}>
+          {added.chatgpt ? t("agentSetup.addChatGptAgain") : t("agentSetup.addChatGpt")}
+        </FocusButton>
+        <FocusButton focusKey="first:agent:copy" onSelect={copy}>
+          {copied ? t("agentSetup.copyAgain") : t("agentSetup.copy")}
+        </FocusButton>
+        {!done && (
+          <FocusButton focusKey="first:agent:skip" variant="plain" onSelect={onNext}>
+            {t("common.skip")}
+          </FocusButton>
         )}
       </Actions>
     </>

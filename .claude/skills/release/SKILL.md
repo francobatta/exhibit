@@ -41,8 +41,8 @@ The user asked for the release, so pushing the tag and creating the release is t
 ## 4. Check the result
 
 1. Open the smoke screenshot the script prints (`%TEMP%\exhibit-release-<tag>.jpg`) with Read. It must show the first-run screen ("Welcome to Exhibit") with its fonts and dark wall. It must not show a blank page, an unstyled page, or the intro's lone "E".
-2. Confirm the release: `gh release view <tag> --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size)")'`. It must list the two assets.
-3. Report the release URL, the assets and their sizes, and what the checks covered. Say that the installer itself was not run.
+2. Confirm the release: `gh release view <tag> --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size)")'`. It must list one asset, `Exhibit_<tag>_x64-setup.exe`, at several MiB.
+3. Report the release URL, the installer and its size, and what the checks covered. Say that the installer itself was not run.
 
 ## What the script does
 
@@ -68,7 +68,7 @@ From the commit on, nothing is undone automatically. Find out how far it got, th
 | Committed, no tag | `git tag -a <tag> -m "Exhibit <tag>"`, then push both as below |
 | Tagged locally, not pushed | `git push origin HEAD:main` then `git push origin refs/tags/<tag>` |
 | Tag pushed, no release | `gh release create <tag> target/release/bundle/nsis/Exhibit_<tag>_x64-setup.exe --title "Exhibit <tag>" --notes-file target/release/bundle/release-notes-<tag>.md --verify-tag` |
-| Release made, an asset is missing | `gh release upload <tag> <file>` |
+| Release made, the installer is missing | `gh release upload <tag> target/release/bundle/nsis/Exhibit_<tag>_x64-setup.exe` |
 
 Check each state with `git log -1 --oneline`, `git ls-remote --tags origin <tag>` and `gh release view <tag>`.
 

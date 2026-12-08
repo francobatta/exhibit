@@ -436,3 +436,27 @@ test("useFocusedKey follows real focus", async () => {
   await press("ArrowRight");
   expect(seen === "b").toBe(true);
 });
+
+test("Down from a small control lands on the full-width row just below, not one further down", async () => {
+  render(
+    <FocusScope id="page">
+      <Row id="switch" keys={["s"]} />
+      <FocusGroup id="apps" orientation="vertical">
+        <Item k="a1" />
+        <Item k="a2" />
+        <Item k="a3" />
+      </FocusGroup>
+    </FocusScope>,
+  );
+  await tick();
+  // Settings: a switch at the controls' left, then rows as wide as the column, 100 apart.
+  place(document.querySelector('[data-focus-group="switch"]'), 0, 0, 600, 20);
+  place(q("s"), 90, 0, 30, 20);
+  place(document.querySelector('[data-focus-group="apps"]'), 0, 100, 600, 300);
+  place(q("a1"), 0, 100, 600, 85);
+  place(q("a2"), 0, 195, 600, 85);
+  place(q("a3"), 0, 290, 600, 85);
+  q("s").focus();
+  await press("ArrowDown");
+  expect(active()).toBe("a1");
+});

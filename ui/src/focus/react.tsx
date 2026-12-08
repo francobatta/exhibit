@@ -142,6 +142,19 @@ function startOf(from: Box, boxes: Array<{ rect: Box }>, dir: Dir): Box {
 }
 
 /**
+ * Where an item is measured to, for a move up or down: an item wider than `from` that spans it (a
+ * full-width row under a switch) counts from straight under it, so the row just below wins over
+ * one further down whose centre happens to sit in the cone.
+ */
+function under(from: Box, item: Box, dir: Dir): Box {
+  if (dir[1] === 0) return item;
+  const [x] = centre(from);
+  if (item.left > x || item.right < x) return item;
+  const half = (from.right - from.left) / 2;
+  return { left: x - half, top: item.top, right: x + half, bottom: item.bottom };
+}
+
+/**
  * Lands in a group: its `entry` item when it names one, else its remembered item, else the one
  * nearest `from` that way, else nearest on the cross axis.
  */
@@ -153,7 +166,12 @@ function enter(group: GroupHandle, useStop: boolean, from: Box, dir: Dir, entry?
   key ??= useStop && items.some((i) => i.key === stop) ? stop! : undefined;
   if (key === undefined) {
     const boxes = items.map((i) => ({ key: i.key, rect: i.el.getBoundingClientRect() as Box }));
-    key = nearestInDirection(startOf(from, boxes, dir), boxes, dir);
+    const start = startOf(from, boxes, dir);
+    key = nearestInDirection(
+      start,
+      boxes.map((b) => ({ key: b.key, rect: under(start, b.rect, dir) })),
+      dir,
+    );
     if (key === undefined) {
       const axis = dir[0] === 0 ? 0 : 1;
       const origin = centre(from)[axis];

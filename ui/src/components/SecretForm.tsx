@@ -75,7 +75,7 @@ export function SecretForm({
   };
 
   return (
-    <FocusGroup id={`${focusPrefix}-form`} orientation="horizontal" aria-label={label} className="flex items-center gap-3">
+    <FocusGroup id={`${focusPrefix}-form`} orientation="horizontal" entry={`${focusPrefix}:field`} aria-label={label} className="flex items-center gap-3">
       <TextField
         focusKey={`${focusPrefix}:field`}
         value={value}

@@ -74,8 +74,9 @@ The project has failed, even if it works, when:
   open.
 - **Model calls run only in the window** (Vercel AI SDK); the core never calls a model. The agent's
   key lives in the Windows credential store.
-- **Play from the CLI or MCP:** passed to an open window if there is one (stage 3); otherwise the
-  caller launches mpv and waits to record position and watched state.
+- **Play from the CLI or MCP:** passed to the window open on the same library, which plays it as if
+  Play were pressed there (`window.lock` and `play-request.json` in the data directory); otherwise
+  the caller launches mpv and waits to record position and watched state.
 - Nothing runs in the background when the app is closed: no service, no tray icon.
 - **Services are adapters** (`crates/exhibit-letterboxd`, `-mdblist`, `-wikidata`, registered in
   `exhibit-services`) behind one neutral interface in `service.rs`. The core names no site; a test
@@ -103,7 +104,10 @@ The project has failed, even if it works, when:
 - **Tools are mpv and ffmpeg** (ffprobe was removed). Order: a path set by hand, then a
   downloaded copy, then one detected. One press downloads both from shinchiro's builds (unofficial,
   said beside the button), latest release, matched to the machine. No background update checks.
-  mpv reads technical details; ffmpeg makes thumbnails, with mpv standing in.
+  mpv reads technical details; ffmpeg makes thumbnails, with mpv standing in. In Settings each tool
+  is a box like an app's in AI agents (owner, 2026-12): a check or "Not found", what it does, then its
+  version, build, source and file under labels, with Choose file (and the way back from a file chosen
+  by hand) at its right; the download is a box of its own, filled by a UI SDK Progress line.
 - **Formats:** Dolby Vision, HDR10, each track's best sound (DTS-HD MA, DTS:X, Atmos), and the
   original, commentary, forced and SDH flags. Marks are drawn in the text colour and may come from
   reputable, not only official, sources. The sound mark names the best format on any track.
@@ -135,7 +139,7 @@ The project has failed, even if it works, when:
 - Every score carries its source's mark; none reads as Exhibit's own. An export row that cannot be
   matched surely is left out and counted, never guessed. Adapters only read.
 - A service that is off or never set up leaves no trace: no empty rows, greyed filters or nags.
-  Services are one part of Settings.
+  Services are one room of Settings.
 
 ## 10. Interface
 
@@ -170,8 +174,12 @@ evening lamp, lower and warmer after midnight).
   (runtime, state, marks; then "English and 2 other languages, 19 subtitles"). Stacks where narrow.
 - **Needs review**, **Ask** (one button from anywhere, on-screen keyboard with a pad; plain search
   until stage 4), **First run** (add a folder, offer to download missing tools, MDBList sign-in, then the AI agent).
-- **Settings:** one screen. Sources, tools, TMDB key, agent key, Services, AI agent, Display (full screen,
-  intro), Language and Dates.
+- **Settings:** one screen, in four rooms down a rail (owner, 2026-12): Library (folders, tools),
+  Services (TMDB, then each service), AI agents (Claude, ChatGPT, another agent, agent key),
+  Display (language, dates, full screen, intro). The rail is the rooms' names alone, and a room
+  opens on its controls with no lede: a line stays only where the controls would mislead without it
+  (owner, 2026-12). A room fades at its top only once it has scrolled. Focus on a name opens its room; Right or A goes in; Left from a control with
+  nothing beside it comes back. Large type and controls throughout; a switch is its whole row.
 - **Intro:** the lit E spawns, creeps while the library opens, then zooms through its hole onto
   Home; about 1.5 s, silent, any button skips without acting on Home; one switch in Settings.
 
@@ -202,13 +210,26 @@ designed empty, loading, offline and error states.
    has, with a title, a wall text and a note on each; at most six hang, as shelves on Home after
    Continue watching. A shelf opens with its wall text and who hung it, where three works would
    be; the note on the focused work sits above its placard, once the owner is on that shelf.
-   **Onboarding an agent** follows a hosted service's setup link (owner, 2026-11): one button,
-   "Copy setup prompt", on first run's last step and in Settings, copies one line that sends the
-   agent to `agent-setup.md`, written into the data directory on each copy for this exe and this
-   library; the file has the agent check the server (`mcp --check`), register it at user level in
-   its own client, and confirm. The program installs as `Exhibit.exe`, the path the file names;
-   a release ships the installer alone, no portable exe (owner, 2026-11).
-   Still to do: hand `play` to an open window instead of starting mpv itself.
+   **Claude Desktop is the benchmark** (owner, 2026-12): anyone opens a chat and asks. "Add to
+   Claude", first on first run's last step and in Settings, writes `Exhibit.mcpb` (a Claude Desktop
+   extension naming this exe and library; the dev library installs as its own "Exhibit (dev
+   library)") and starts Claude with it (`claude-desktop.exe`, else the `.mcpb` association,
+   else shown in its folder); Claude asks to install, and that is all. No config file is edited.
+   Tools and prompts carry plain titles for Claude's screens. Exhibit's window never uses the
+   owner's Claude subscription: Anthropic does not allow it, so the built-in agent stays on a key.
+   **ChatGPT** the same way (owner, 2026-12): "Add to ChatGPT" adds Exhibit to
+   `~/.codex/config.toml`, which the ChatGPT desktop app shares with Codex; ChatGPT reads it as it
+   opens, so the owner quits and reopens it. Settings shows each app by its own mark, a check when
+   it has Exhibit, and one action (Add Exhibit, Add again, Get it); a line only for what to do next. **In a chat**,
+   picks hang as a small wall (an MCP App, from `show_works` and `hang_exhibition`): posters, the
+   chosen work's placard, Play and More like this. The model reads titles only; posters travel
+   beside them.
+   **Other agents** follow a hosted service's setup link (owner, 2026-11): "Copy setup prompt"
+   copies one line that sends the agent to `agent-setup.md`, written into the data directory on
+   each copy for this exe and this library; the file has the agent check the server
+   (`mcp --check`), register it at user level in its own client, and confirm. The program
+   installs as `Exhibit.exe`, the path both name; a release ships the installer alone, no
+   portable exe (owner, 2026-11).
 4. **Built-in agent** (Anthropic API through the Vercel AI SDK, owner's key, optional): one text box
    whose answers come back as a shelf with a line of reasoning each, not a chat. Agent matching,
    agent shelves on Home, a taste profile the owner can read and edit. Ask is shaped so stage 4

@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exhibit</title>
+<!--
+  Exhibit's wall in a chat (an MCP App view). Works hang in a row on Exhibit's dark wall; the lamp
+  follows the pointer or the arrow keys, the wall takes its tint from the lit work, and the lit
+  work's placard says what it is and why it hangs here. Nothing moves unless the owner does.
+  The page speaks JSON-RPC to its host over postMessage (MCP Apps, 2026-01-26), with no library.
+-->
+<style>
+  @property --tint {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: #15181b;
+  }
+  :root {
+    /* Exhibit's tokens (ui/src/styles/tokens.css): the walls, the label paper, the lamp. */
+    --wall: #0f1113;
+    --wall-raised: #171a1d;
+    --line: rgb(236 232 223 / 0.1);
+    --label: #ece8df;
+    --label-dim: #a09b90;
+    --label-faint: #6b675f;
+    --label-soft: color-mix(in oklch, var(--label) 70%, var(--label-dim));
+    --lamp: #ffe9c4;
+    --tint: #15181b;
+    --work-dim: brightness(0.62) saturate(0.85);
+    --work-focus-scale: 1.06;
+    /* Exhibit's own faces cannot load here; these are Windows' closest kin. */
+    --type-display: "Archivo", "Segoe UI Variable Display", "Segoe UI Variable", system-ui, sans-serif;
+    --type-reading: "Source Serif 4", "Sitka Text", "Sitka", Georgia, serif;
+    --poster: 8.25rem;
+    --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; }
+  body {
+    font-family: var(--type-display);
+    color: var(--label);
+    -webkit-font-smoothing: antialiased;
+  }
+  .wall {
+    position: relative;
+    overflow: hidden;
+    border-radius: var(--border-radius-lg, 0.875rem);
+    background: color-mix(in oklch, var(--wall) 58%, var(--tint));
+    transition: --tint 420ms var(--ease);
+    padding: 1.5rem 1.75rem 1.75rem;
+    container-type: inline-size;
+  }
+  /* The lamp: a pool of light over the lit work, moved, never redrawn. */
+  .lamp {
+    position: absolute;
+    top: -6rem;
+    left: 0;
+    width: 22rem;
+    height: 26rem;
+    margin-left: -11rem;
+    pointer-events: none;
+    background: radial-gradient(closest-side, color-mix(in oklch, var(--lamp) 16%, transparent), transparent);
+    opacity: 0;
+    transform: translateX(var(--lamp-x, 0px));
+    transition: transform 380ms var(--ease), opacity 380ms var(--ease);
+  }
+  .wall[data-lit] .lamp { opacity: 1; }
+  header {
+    position: relative;
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1.5rem;
+  }
+  h1 {
+    margin: 0;
+    font-size: 1.6rem;
+    font-weight: 680;
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+    text-wrap: balance;
+  }
+  .mark {
+    flex: none;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--label-dim);
+  }
+  .wall-text {
+    position: relative;
+    max-width: 38rem;
+    margin: 0.75rem 0 0;
+    font-family: var(--type-reading);
+    font-size: 1rem;
+    line-height: 1.55;
+    color: var(--label-soft);
+  }
+  .curator {
+    position: relative;
+    margin: 0.5rem 0 0;
+    font-size: 0.8125rem;
+    color: var(--label-dim);
+  }
+  .row {
+    position: relative;
+    display: flex;
+    gap: 1.125rem;
+    margin: 1.5rem -1.75rem 0;
+    padding: 0.75rem 1.75rem 1rem;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    scroll-padding-inline: 1.75rem;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line) transparent;
+  }
+  .work {
+    flex: none;
+    width: var(--poster);
+    aspect-ratio: 2 / 3;
+    padding: 0;
+    border: 0;
+    border-radius: 0.25rem;
+    background: var(--wall-raised);
+    cursor: pointer;
+    scroll-snap-align: start;
+    filter: var(--work-dim);
+    transform: scale(1);
+    transition: transform 260ms var(--ease), filter 260ms var(--ease);
+    outline: none;
+    overflow: hidden;
+    position: relative;
+  }
+  .work img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  /* A work without a poster: its title set on the frame. */
+  .work .bare {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: flex-end;
+    padding: 0.75rem;
+    font-size: 1rem;
+    font-weight: 650;
+    font-stretch: 75%;
+    line-height: 1.05;
+    text-align: left;
+    color: var(--label);
+    border: 1px solid var(--line);
+    border-radius: inherit;
+  }
+  .work[aria-current="true"] {
+    filter: none;
+    transform: scale(var(--work-focus-scale));
+    box-shadow: 0 1.25rem 2.5rem -1rem rgb(0 0 0 / 0.7);
+  }
+  .work:focus-visible::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 2px var(--lamp);
+  }
+  .work[data-empty] { cursor: default; filter: none; }
+  .placard {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem 2rem;
+    align-items: start;
+    margin-top: 0.75rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--line);
+    min-height: 10.5rem;
+  }
+  .placard h2 {
+    margin: 0;
+    font-size: 1.75rem;
+    font-weight: 680;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    text-wrap: balance;
+  }
+  .byline { margin: 0.5rem 0 0; font-size: 1rem; font-weight: 600; }
+  .facts { display: flex; flex-wrap: wrap; gap: 0 1.25rem; margin: 0.25rem 0 0; font-size: 0.875rem; color: var(--label-dim); }
+  .note {
+    margin: 0.75rem 0 0;
+    max-width: 36rem;
+    font-family: var(--type-reading);
+    font-style: italic;
+    font-size: 1.0625rem;
+    line-height: 1.5;
+    color: var(--label-soft);
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+  .actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.625rem;
+  }
+  .play-line { display: flex; align-items: center; gap: 0.875rem; }
+  .ends { font-size: 0.875rem; color: var(--label-dim); white-space: nowrap; }
+  button.act {
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    border-radius: 999px;
+    padding: 0.55rem 1.1rem;
+    cursor: pointer;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--label);
+    white-space: nowrap;
+    transition: filter 160ms var(--ease), transform 160ms var(--ease);
+  }
+  button.act:hover { filter: brightness(1.15); }
+  button.act:active { transform: scale(0.97); }
+  button.act:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
+  button.act.solid { background: var(--label); color: var(--wall); border-color: transparent; }
+  button.act:disabled { cursor: default; opacity: 0.5; filter: none; transform: none; }
+  .said { margin: 0; font-size: 0.875rem; color: var(--label-soft); text-align: right; max-width: 16rem; }
+  .quiet { margin: 1.5rem 0 0.25rem; font-family: var(--type-reading); color: var(--label-soft); }
+  /* A narrow chat: the placard stacks, posters hang smaller. */
+  @container (max-width: 34rem) {
+    .row { --poster: 6.5rem; }
+    .placard { grid-template-columns: 1fr; }
+    .actions { flex-direction: row; flex-wrap: wrap; align-items: center; }
+    .said { text-align: left; }
+    .placard h2 { font-size: 1.5rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .wall, .lamp, .work, button.act { transition: none; }
+  }
+</style>
+</head>
+<body>
+<main class="wall" id="wall" aria-live="polite">
+  <div class="lamp" aria-hidden="true"></div>
+  <header>
+    <h1 id="heading"></h1>
+    <span class="mark">Exhibit</span>
+  </header>
+  <div id="intro"></div>
+  <div class="row" id="row" role="list"></div>
+  <section class="placard" id="placard" hidden></section>
+</main>
+<script>
+"use strict";
+(() => {
+  // ---- Words, in the owner's language (the host says which). ----
+  const WORDS = {
+    en: {
+      heading: "From your library",
+      play: "Play", resume: "Resume", more: "More like this",
+      endsAt: (t) => `Ends at ${t}`,
+      minutes: (m) => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ""}`.trim(),
+      left: (m) => `${m} min left`,
+      next: (s, e) => `Next: season ${s}, episode ${e}`,
+      watched: "Watched", loved: "Loved",
+      offline: "Its drive is not connected. Plug it in to play.",
+      notOwned: "On your watchlist, not in your collection.",
+      starting: "Starting…",
+      playingWindow: "Playing in Exhibit on the TV.",
+      playingMpv: "Playing in mpv.",
+      failed: (why) => `It did not start: ${why}`,
+      curator: (who) => `Hung by ${who}`,
+      empty: "Nothing to show yet.",
+      error: (why) => `Exhibit could not show these works. ${why}`,
+      ask: (title) => `Show me more like ${title} from my Exhibit library.`,
+      hanging: "Hanging the works…",
+    },
+    es: {
+      heading: "De tu biblioteca",
+      play: "Ver", resume: "Seguir", more: "Más como esta",
+      endsAt: (t) => `Termina a las ${t}`,
+      minutes: (m) => m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ""}`.trim(),
+      left: (m) => `Quedan ${m} min`,
+      next: (s, e) => `Siguiente: temporada ${s}, episodio ${e}`,
+      watched: "Vista", loved: "Favorita",
+      offline: "Su disco no está conectado. Conéctalo para verla.",
+      notOwned: "En tu lista, no en tu colección.",
+      starting: "Empezando…",
+      playingWindow: "Reproduciendo en Exhibit, en la tele.",
+      playingMpv: "Reproduciendo en mpv.",
+      failed: (why) => `No empezó: ${why}`,
+      curator: (who) => `Colgada por ${who}`,
+      empty: "Todavía no hay nada que mostrar.",
+      error: (why) => `Exhibit no pudo mostrar estas obras. ${why}`,
+      ask: (title) => `Muéstrame más como ${title} de mi biblioteca de Exhibit.`,
+      hanging: "Colgando las obras…",
+    },
+  };
+  let locale = navigator.language || "en";
+  const w = () => WORDS[locale.toLowerCase().startsWith("es") ? "es" : "en"];
+
+  // ---- JSON-RPC with the host. ----
+  let nextId = 1;
+  const waiting = new Map();
+  const post = (msg) => window.parent.postMessage({ jsonrpc: "2.0", ...msg }, "*");
+  const request = (method, params) => new Promise((resolve, reject) => {
+    const id = nextId++;
+    waiting.set(id, { resolve, reject });
+    post({ id, method, params });
+  });
+  const notify = (method, params) => post({ method, params });
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent) return;
+    const msg = event.data;
+    if (!msg || msg.jsonrpc !== "2.0") return;
+    if (msg.id !== undefined && !msg.method) {
+      const w8 = waiting.get(msg.id);
+      if (!w8) return;
+      waiting.delete(msg.id);
+      if (msg.error) w8.reject(new Error(msg.error.message || "the host refused"));
+      else w8.resolve(msg.result);
+      return;
+    }
+    switch (msg.method) {
+      case "ui/notifications/tool-input":
+        hanging(msg.params && msg.params.arguments);
+        break;
+      case "ui/notifications/tool-result":
+        shown(msg.params || {});
+        break;
+      case "ui/notifications/tool-cancelled":
+        quiet(w().empty);
+        break;
+      case "ui/notifications/host-context-changed":
+        context(msg.params);
+        break;
+      case "ui/resource-teardown":
+        post({ id: msg.id, result: {} });
+        break;
+      case "ping":
+        post({ id: msg.id, result: {} });
+        break;
+    }
+  });
+
+  function context(c) {
+    if (c && typeof c.locale === "string") locale = c.locale;
+  }
+
+  async function start() {
+    const params = {
+      protocolVersion: "2026-01-26",
+      appInfo: { name: "exhibit-wall", version: "1" },
+      clientInfo: { name: "exhibit-wall", version: "1" },
+      appCapabilities: { availableDisplayModes: ["inline"] },
+      capabilities: {},
+    };
+    let result;
+    try {
+      result = await request("ui/initialize", params);
+    } catch {
+      result = await request("initialize", params).catch(() => ({}));
+    }
+    context(result && result.hostContext);
+    notify("ui/notifications/initialized", {});
+    new ResizeObserver(() => {
+      const r = document.documentElement.getBoundingClientRect();
+      notify("ui/notifications/size-changed", { width: Math.ceil(r.width), height: Math.ceil(r.height) });
+    }).observe(document.body);
+  }
+
+  // ---- The wall. ----
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  let works = [];
+  let lit = -1;
+
+  function quiet(text) {
+    $("row").replaceChildren();
+    $("placard").hidden = true;
+    $("intro").replaceChildren(el("p", "quiet", text));
+  }
+
+  /** The tool was called: empty frames, as many as the works asked for, while they come. */
+  function hanging(args) {
+    const n = args && Array.isArray(args.works) ? Math.min(args.works.length, 24) : 0;
+    $("heading").textContent = (args && args.title) || w().heading;
+    if (!n) return;
+    $("row").replaceChildren(...Array.from({ length: n }, () => {
+      const f = el("div", "work");
+      f.dataset.empty = "";
+      return f;
+    }));
+    $("intro").replaceChildren(el("p", "quiet", w().hanging));
+  }
+
+  function shown(result) {
+    const data = result.structuredContent;
+    if (result.isError || !data) {
+      const why = (result.content || []).map((c) => c.text || "").join(" ").trim();
+      quiet(w().error(why));
+      return;
+    }
+    $("heading").textContent = data.heading || w().heading;
+    const intro = [];
+    if (data.wall_text) intro.push(el("p", "wall-text", data.wall_text));
+    if (data.curator) intro.push(el("p", "curator", w().curator(data.curator)));
+    $("intro").replaceChildren(...intro);
+    works = Array.isArray(data.works) ? data.works : [];
+    // Posters come apart from the works, where only this view reads them (see wall.rs, answer).
+    const posters = (result._meta && result._meta["exhibit/posters"]) || {};
+    works.forEach((w) => { w.poster = posters[String(w.id)] || w.poster; });
+    if (!works.length) return quiet(w().empty);
+    $("row").replaceChildren(...works.map(frame));
+    light(0, false);
+  }
+
+  function frame(work, i) {
+    const b = el("button", "work");
+    b.type = "button";
+    b.setAttribute("role", "listitem");
+    b.setAttribute("aria-label", work.title + (work.year ? `, ${work.year}` : ""));
+    b.tabIndex = i === 0 ? 0 : -1;
+    if (work.poster) {
+      const img = el("img");
+      img.alt = "";
+      img.src = work.poster;
+      b.append(img);
+    } else {
+      b.append(el("span", "bare", work.title));
+    }
+    b.addEventListener("pointerenter", () => light(i, false));
+    b.addEventListener("focus", () => light(i, false));
+    b.addEventListener("click", () => light(i, true));
+    b.addEventListener("keydown", (e) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1, Home: -works.length, End: works.length }[e.key];
+      if (step === undefined) return;
+      e.preventDefault();
+      light(Math.max(0, Math.min(works.length - 1, i + step)), true);
+    });
+    return b;
+  }
+
+  /** Lights work `i`: the lamp moves over it, the wall takes its colour, its placard shows. */
+  function light(i, focus) {
+    if (i === lit && !focus) return;
+    const frames = [...$("row").children];
+    const f = frames[i];
+    if (!f) return;
+    lit = i;
+    frames.forEach((x, j) => {
+      x.setAttribute("aria-current", String(j === i));
+      x.tabIndex = j === i ? 0 : -1;
+    });
+    if (focus) {
+      f.focus({ preventScroll: true });
+      f.scrollIntoView({ block: "nearest", inline: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    }
+    const wall = $("wall");
+    lamp();
+    wall.dataset.lit = "";
+    const rgb = works[i].rgb;
+    wall.style.setProperty("--tint", rgb ? `oklch(from rgb(${rgb[0]} ${rgb[1]} ${rgb[2]}) 0.2 0.035 h)` : "#15181b");
+    placard(works[i]);
+  }
+
+  /** The lamp over the lit work, wherever the row has scrolled it. */
+  function lamp() {
+    const f = $("row").children[lit];
+    if (!f) return;
+    const wall = $("wall");
+    const box = f.getBoundingClientRect();
+    const at = box.left + box.width / 2 - wall.getBoundingClientRect().left;
+    wall.style.setProperty("--lamp-x", `${Math.round(at)}px`);
+  }
+
+  function placard(work) {
+    const words = w();
+    const p = $("placard");
+    const left = el("div");
+    left.append(el("h2", "", work.title));
+    const by = [work.director && work.director.length ? work.director.join(" and ") : null, work.year].filter(Boolean).join(", ");
+    if (by) left.append(el("p", "byline", by));
+    const facts = [];
+    if (work.left_min) facts.push(words.left(work.left_min));
+    else if (work.runtime_min) facts.push(words.minutes(work.runtime_min));
+    if (work.next && work.next.season && work.next.episode) facts.push(words.next(work.next.season, work.next.episode));
+    if (work.watched) facts.push(words.watched);
+    if (work.loved) facts.push(words.loved);
+    if (facts.length) {
+      const line = el("p", "facts");
+      line.append(...facts.map((f) => el("span", "", f)));
+      left.append(line);
+    }
+    if (work.note) left.append(el("p", "note", work.note));
+
+    const right = el("div", "actions");
+    const said = el("p", "said");
+    if (work.not_owned) {
+      said.textContent = words.notOwned;
+    } else {
+      const line = el("div", "play-line");
+      const play = el("button", "act solid", work.left_min ? words.resume : words.play);
+      play.type = "button";
+      play.disabled = !work.can_play;
+      play.addEventListener("click", () => start_(work, play, said));
+      const minutes = work.left_min || work.runtime_min;
+      if (minutes && work.can_play) {
+        const end = new Date(Date.now() + minutes * 60000);
+        line.append(el("span", "ends", words.endsAt(end.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" }))));
+      }
+      line.append(play);
+      right.append(line);
+      if (work.offline) said.textContent = words.offline;
+    }
+    const more = el("button", "act", words.more);
+    more.type = "button";
+    more.addEventListener("click", () => ask(words.ask(work.title)));
+    right.append(more, said);
+    p.replaceChildren(left, right);
+    p.hidden = false;
+  }
+
+  /** Play asks the server through the host, which may ask the owner first. */
+  async function start_(work, button, said) {
+    const words = w();
+    button.disabled = true;
+    said.textContent = words.starting;
+    try {
+      const r = await request("tools/call", { name: "play", arguments: { id: work.id, resume: true } });
+      const text = (r && r.content && r.content[0] && r.content[0].text) || "{}";
+      const a = JSON.parse(text);
+      if (r.isError || !a.playing) throw new Error(a.why || text);
+      said.textContent = a.in ? words.playingWindow : words.playingMpv;
+    } catch (e) {
+      said.textContent = words.failed(e.message);
+      button.disabled = false;
+    }
+  }
+
+  /** A follow-up in the owner's voice, as if they had typed it. */
+  async function ask(text) {
+    try {
+      await request("ui/message", { role: "user", content: [{ type: "text", text }] });
+    } catch {
+      await request("ui/message", { role: "user", content: { type: "text", text } }).catch(() => {});
+    }
+  }
+
+  $("row").addEventListener("scroll", lamp, { passive: true });
+  $("heading").textContent = w().heading;
+  start();
+})();
+</script>
+</body>
+</html>

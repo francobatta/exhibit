@@ -74,7 +74,13 @@ pub fn run(lib: &Library, command: Command) -> Result<Value> {
             };
             to_json(lib.shelf(shelf, limit)?)
         }
-        Command::Play { id, restart } => to_json(lib.play(id, !restart)?),
+        // An open window plays it as if Play were pressed there; otherwise mpv runs here.
+        Command::Play { id, restart } => {
+            if lib.hand_play_to_window(id, !restart)? {
+                return Ok(serde_json::json!({ "handed_to_window": true }));
+            }
+            to_json(lib.play(id, !restart)?)
+        }
         Command::Watched { id, unset } => lib.set_watched(id, !unset).and_then(|_| ok()),
         Command::Loved { id, unset } => lib.set_loved(id, !unset).and_then(|_| ok()),
         Command::Review(c) => review(lib, c),

@@ -32,7 +32,7 @@ const heading = () => document.querySelector("h1")?.textContent;
 
 /** The last step, the AI agent, skipped: first run ends at Home. */
 async function skipAgent() {
-  expect(heading()).toBe("Connect your AI agent");
+  expect(heading()).toBe("Connect Claude or ChatGPT");
   expect(activeKey()).toBe("first:agent:main");
   await choose("first:agent:skip");
 }
@@ -100,7 +100,7 @@ test("the tools step leads with the download, shows its progress, and goes on on
   const main = () => document.querySelector('[data-focus-key="first:tools:main"]')!;
   expect(activeKey()).toBe("first:tools:main");
   expect(main().textContent).toBe("Download mpv and ffmpeg");
-  expect(document.body.textContent).toContain("not the mpv or FFmpeg projects");
+  expect(document.body.textContent).toContain("not by the mpv or FFmpeg projects");
 
   await select();
   // The press shows at once, before the download says anything.
@@ -194,8 +194,65 @@ test("the scores step can be skipped", async () => {
   expect(tauri.calls().some((c) => c.cmd === "start_sign_in")).toBe(false);
 });
 
-test("the agent step copies the setup prompt with one button, which then goes on", async () => {
-  const prompt = 'Read and follow the instructions in "C:\exhibit\agent-setup.md" to set me up for Exhibit.';
+test("the agent step adds Exhibit to Claude with one press, says what to do there, then goes on", async () => {
+  tauri.handle("status", () => BUILT_IN);
+  tauri.handle("detect_tools", () => [found("mpv"), found("ffmpeg")]);
+  tauri.handle("services", () => []);
+  tauri.handle("add_to_claude", () => ({ how: "opened" }));
+  screens({ screen: "firstRun" });
+  await settle(120);
+  await choose("first:folder:skip");
+  expect(heading()).toBe("Connect Claude or ChatGPT");
+
+  const main = () => document.querySelector('[data-focus-key="first:agent:main"]')!;
+  expect(main().textContent).toBe("Add to Claude");
+  await select();
+  await settle();
+  expect(tauri.calls().some((c) => c.cmd === "add_to_claude")).toBe(true);
+  expect(document.body.textContent).toContain("Press Install there");
+  expect(activeKey()).toBe("first:agent:main");
+  expect(main().textContent).toBe("Continue");
+  await choose("first:agent:main");
+  expect(useNav.getState().current).toEqual({ screen: "home" });
+});
+
+test("without Claude, the agent step says where to get it and stays", async () => {
+  tauri.handle("status", () => BUILT_IN);
+  tauri.handle("detect_tools", () => [found("mpv"), found("ffmpeg")]);
+  tauri.handle("services", () => []);
+  tauri.handle("add_to_claude", () => ({ how: "missing" }));
+  screens({ screen: "firstRun" });
+  await settle(120);
+  await choose("first:folder:skip");
+  await select();
+  await settle();
+  expect(document.body.textContent).toContain("claude.ai/download");
+  expect(document.querySelector('[data-focus-key="first:agent:main"]')!.textContent).toBe("Add to Claude again");
+  expect(document.querySelector('[data-focus-key="first:agent:skip"]')).not.toBeNull();
+});
+
+test("the agent step adds Exhibit to ChatGPT with one press, says to restart it, then goes on", async () => {
+  tauri.handle("status", () => BUILT_IN);
+  tauri.handle("detect_tools", () => [found("mpv"), found("ffmpeg")]);
+  tauri.handle("services", () => []);
+  tauri.handle("add_to_chatgpt", () => ({ how: "added" }));
+  screens({ screen: "firstRun" });
+  await settle(120);
+  await choose("first:folder:skip");
+  await choose("first:agent:chatgpt");
+  await settle();
+  expect(tauri.calls().some((c) => c.cmd === "add_to_chatgpt")).toBe(true);
+  expect(document.body.textContent).toContain("Quit ChatGPT and open it again");
+  // Focus stays on the button pressed; the main button now goes on.
+  expect(activeKey()).toBe("first:agent:chatgpt");
+  expect(document.querySelector('[data-focus-key="first:agent:chatgpt"]')!.textContent).toBe("Add to ChatGPT again");
+  expect(document.querySelector('[data-focus-key="first:agent:main"]')!.textContent).toBe("Continue");
+  await choose("first:agent:main");
+  expect(useNav.getState().current).toEqual({ screen: "home" });
+});
+
+test("another agent takes the setup prompt from the same step", async () => {
+  const prompt = 'Read and follow the instructions in "C:exhibitagent-setup.md" to set me up for Exhibit.';
   tauri.handle("status", () => BUILT_IN);
   tauri.handle("detect_tools", () => [found("mpv"), found("ffmpeg")]);
   tauri.handle("services", () => []);
@@ -204,19 +261,12 @@ test("the agent step copies the setup prompt with one button, which then goes on
   screens({ screen: "firstRun" });
   await settle(120);
   await choose("first:folder:skip");
-  expect(heading()).toBe("Connect your AI agent");
-
-  const main = () => document.querySelector('[data-focus-key="first:agent:main"]')!;
-  expect(main().textContent).toBe("Copy setup prompt");
-  await select();
+  await choose("first:agent:copy");
   await settle();
   // The instructions are written as the prompt is asked for, in the window's language (English: none).
   expect(tauri.calls().find((c) => c.cmd === "agent_prompt")?.args).toEqual({ replyIn: null });
   const copied = tauri.calls().find((c) => c.cmd === "plugin:clipboard-manager|write_text");
   expect(JSON.stringify(copied?.args)).toContain("agent-setup.md");
   expect(document.body.textContent).toContain("Setup prompt copied. Paste it to your agent.");
-  expect(activeKey()).toBe("first:agent:main");
-  expect(main().textContent).toBe("Continue");
-  await choose("first:agent:main");
-  expect(useNav.getState().current).toEqual({ screen: "home" });
+  expect(document.querySelector('[data-focus-key="first:agent:main"]')!.textContent).toBe("Continue");
 });

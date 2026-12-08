@@ -218,7 +218,7 @@ pub fn open_export_page(id: String) -> ApiResult<()> {
         .as_ref()
         .map(|e| e.page)
         .ok_or_else(|| unknown_service(&id))?;
-    open_in_browser(page)?;
+    shell_open(page)?;
     Ok(())
 }
 
@@ -331,7 +331,7 @@ fn known_downloads() -> Option<PathBuf> {
 }
 
 #[cfg(windows)]
-fn open_in_browser(url: &str) -> std::io::Result<()> {
+pub(crate) fn shell_open(url: &str) -> std::io::Result<()> {
     use windows_sys::Win32::UI::Shell::ShellExecuteW;
     use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
@@ -357,7 +357,7 @@ fn open_in_browser(url: &str) -> std::io::Result<()> {
 }
 
 #[cfg(not(windows))]
-fn open_in_browser(url: &str) -> std::io::Result<()> {
+pub(crate) fn shell_open(url: &str) -> std::io::Result<()> {
     std::process::Command::new("xdg-open")
         .arg(url)
         .spawn()

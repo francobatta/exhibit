@@ -67,7 +67,7 @@ The environment variables behind the script:
 
 ## Agents (MCP)
 
-Exhibit serves its library to an outside agent (Claude Code, Claude Desktop, any MCP client) over
+Exhibit serves its library to an outside agent (Claude Desktop, Claude Code, any MCP client) over
 stdio: `exhibit mcp` from the CLI, or `Exhibit.exe mcp` from an installed build, which opens no
 window. The tools read the library (overview, search by keyword and person, one work in full,
 similar works, shelves, history), and write only Exhibit's own state: watched and loved, the taste
@@ -75,8 +75,18 @@ profile, exhibitions (curated shelves on Home), matches in review, and play. Thr
 the common jobs: `curate_exhibition`, `recommend`, `update_taste_profile`. An open window picks
 up what an agent writes within a second.
 
-**Setting an agent up** works like a hosted service's setup link. First run's last step, or
-Settings > AI agent, copies one line to paste into the agent: "Read and follow the instructions in
+**Claude Desktop** takes one press: first run's last step, or Settings > AI agents, has "Add to
+Claude", which writes `Exhibit.mcpb` (a Claude Desktop extension for this exe and library) into
+the data directory and starts Claude with it; Claude asks to install. A play asked from a chat
+goes to Exhibit's window when it is open on the same library.
+
+**ChatGPT** (the desktop app, and Codex with it) also takes one press: "Add to ChatGPT" writes
+Exhibit's server into `~/.codex/config.toml` (or `CODEX_HOME`), keeping the rest of the file.
+Quit ChatGPT and open it again. In Claude and ChatGPT, `show_works` and `hang_exhibition` show
+their picks as a small wall in the chat (an MCP App), with Play.
+
+**Any other agent** is set up like a hosted service's setup link. The same places copy one line
+to paste into the agent: "Read and follow the instructions in
 `…\agent-setup.md` to set me up for Exhibit." On each copy, the window writes that file into the
 data directory. It names the exe that wrote it and the library it shows (with `EXHIBIT_DATA_DIR`
 and `EXHIBIT_KEYRING_SERVICE` when set), and tells the agent to check the server, register it at
@@ -86,6 +96,8 @@ connects. The CLI does the same:
 ```powershell
 Exhibit.exe mcp --setup   # writes agent-setup.md, prints the line to paste
 Exhibit.exe mcp --check   # starts the server as a client would and reports the library
+Exhibit.exe mcp --bundle  # writes Exhibit.mcpb, the Claude Desktop extension, prints its path
+Exhibit.exe mcp --chatgpt # adds Exhibit to ChatGPT's and Codex's config.toml, prints its path
 ```
 
 `Exhibit.exe` is a windowed app: PowerShell neither waits for it nor shows its output, so run these

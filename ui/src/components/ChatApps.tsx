@@ -1,0 +1,133 @@
+// The owner's chat apps, one large row each, known at a glance by their own marks: Claude, ChatGPT
+// (which carries Codex), and any other agent. Where an app stands with Exhibit, read from its own
+// files, shows in a check by its name and in its action: add Exhibit, add it again, or open the page
+// to get the app. Once pressed, the row says in a line what to do in the app.
+
+import type { ReactNode } from "react";
+import chatgptMark from "@/assets/brands/chatgpt.png";
+import claudeMark from "@/assets/brands/claude.png";
+import { useState } from "react";
+import { FocusGroup } from "@/focus/react";
+import { useT } from "@/i18n";
+import * as api from "@/lib/api";
+import { plain, type ChatApp } from "@/lib/api";
+import { useChatApps } from "@/lib/queries";
+import { cn } from "@/lib/utils";
+import { useAddToChat, useAgentSetup } from "./AgentSetup";
+import { FocusButton } from "./FocusButton";
+import { Check, PlateMark } from "./marks";
+import { toast } from "./ui/toast";
+
+const NAME: Record<ChatApp, string> = { claude: "Claude", chatgpt: "ChatGPT" };
+
+/** The rows, in a vertical focus group `id`; their keys are `<id>:claude`, `<id>:chatgpt`, `<id>:copy`. */
+export function ChatApps({ id }: { id: string }) {
+  const t = useT();
+  const presence = useChatApps().data;
+  const { added, add, last, next } = useAddToChat();
+  const { copied, copy } = useAgentSetup();
+  const [fetching, setFetching] = useState<ChatApp | null>(null);
+
+  const get = (app: ChatApp) =>
+    api.getChatApp(app).then(
+      () => setFetching(app),
+      (e: unknown) => toast.error({ title: t("agentSetup.getFailed", { reason: plain(e) }) }),
+    );
+
+  // Only what to do next: where the app stands shows in its check and its action. That stays until
+  // it is done: Claude's Install pressed, ChatGPT restarted (which Exhibit cannot see, so it stays).
+  const status = (app: ChatApp): string => {
+    const now = presence?.[app];
+    if (last === app && next && !(app === "claude" && now === "added")) return next;
+    if (fetching === app && now === "missing") return t("agentSetup.fetching", { app: NAME[app] });
+    return "";
+  };
+
+  const row = (app: ChatApp, mark: ReactNode) => {
+    const now = presence?.[app];
+    const has = now === "added" || added[app] !== undefined;
+    const action =
+      now === "missing" ? t("agentSetup.get", { app: NAME[app] }) : has ? t("agentSetup.addAgainShort") : t("agentSetup.addExhibit");
+    return (
+      <AppRow
+        focusKey={`${id}:${app}`}
+        mark={mark}
+        name={NAME[app]}
+        status={status(app)}
+        action={action}
+        quiet={has && now !== "missing"}
+        added={now === "added"}
+        onSelect={() => (now === "missing" ? void get(app) : add(app))}
+      />
+    );
+  };
+
+  return (
+    <FocusGroup id={id} orientation="vertical" className="flex flex-col gap-4">
+      {row("claude", <img src={claudeMark} alt="" className="size-full" />)}
+      {row(
+        "chatgpt",
+        <span className="grid size-full place-items-center rounded-(--app-mark-round) bg-(--brand-black)">
+          <img src={chatgptMark} alt="" className="size-[62%]" />
+        </span>,
+      )}
+      <AppRow
+        focusKey={`${id}:copy`}
+        mark={<AgentMark />}
+        name={t("agentSetup.otherName")}
+        status={copied ? t("agentSetup.copied") : t("agentSetup.otherBody")}
+        action={copied ? t("agentSetup.copyAgain") : t("agentSetup.copy")}
+        quiet={copied}
+        onSelect={copy}
+      />
+    </FocusGroup>
+  );
+}
+
+function AppRow(props: {
+  focusKey: string;
+  mark: ReactNode;
+  name: string;
+  status: string;
+  action: string;
+  /** Done already: the action steps back. */
+  quiet: boolean;
+  /** The app has Exhibit: a check beside its name. */
+  added?: boolean;
+  onSelect: () => void;
+}) {
+  const t = useT();
+  return (
+    <FocusButton
+      focusKey={props.focusKey}
+      onSelect={props.onSelect}
+      className="h-auto w-full justify-start gap-8 px-8 py-6 text-left whitespace-normal"
+    >
+      <span aria-hidden className="size-(--app-mark) shrink-0">
+        {props.mark}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="flex items-center gap-4 font-display text-title font-title tracking-title text-label">
+          {props.name}
+          {props.added && <Check label={t("agentSetup.addedMark")} />}
+        </span>
+        <span aria-live="polite" className="font-reading text-lead leading-reading font-text text-label-dim not-empty:mt-2">
+          {props.status}
+        </span>
+      </span>
+      <span className={cn("shrink-0 font-display text-lead font-ui", props.quiet ? "text-label-dim" : "text-label")}>
+        {props.action}
+      </span>
+    </FocusButton>
+  );
+}
+
+/** Any other agent: a prompt's mark. */
+function AgentMark() {
+  return (
+    <PlateMark>
+      <path d="M5 7l5 5-5 5" />
+      <path d="M13 17h6" />
+    </PlateMark>
+  );
+}

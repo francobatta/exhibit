@@ -3,6 +3,7 @@
 //! behaviour belongs in those modules, not here.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
@@ -595,6 +596,13 @@ impl Library {
     /// The films of `service` left out because no match was sure, by title.
     pub fn service_unmatched(&self, service: &str) -> Result<Vec<(String, Option<i32>)>> {
         sync::service_unmatched(&self.conn, service)
+    }
+
+    /// Asks the window open on this library to play `item_id`, as if the owner had pressed Play
+    /// there, and waits a moment for it to take the request. Answers whether it did; false when
+    /// no window is open, and the caller then plays it with `play`.
+    pub fn hand_play_to_window(&self, item_id: Id, resume: bool) -> Result<bool> {
+        crate::handoff::hand_to_window(&self.data_dir, item_id, resume, Duration::from_secs(3))
     }
 
     /// Blocks until the player exits.

@@ -40,5 +40,22 @@
   },
   "sorts": {
     "added": "Agregado"
+  },
+  "agentSetup": {
+    "body": "Con Claude o ChatGPT en este equipo puedes preguntar por tu colección en un chat: qué ver esta noche, algo parecido a una película que te encantó, una exposición para Inicio. Exhibit se agrega a cualquiera de los dos con un solo botón. ¿Usas otro agente de IA? Cópiale el prompt de configuración.",
+    "add": "Agregar a Claude",
+    "addAgain": "Agregar a Claude otra vez",
+    "addOpened": "Claude te pide instalar Exhibit. Presiona Instalar ahí y empieza un chat nuevo.",
+    "addShown": "Exhibit espera como Exhibit.mcpb en la carpeta que se acaba de abrir. En Claude, abre Configuración, luego Extensiones, y suéltalo ahí.",
+    "addMissing": "Claude aún no está en este equipo. Descárgalo gratis en claude.ai/download y vuelve a presionar Agregar a Claude.",
+    "addFailed": "Exhibit no pudo agregarse a Claude: {{reason}}",
+    "addChatGpt": "Agregar a ChatGPT",
+    "addChatGptAgain": "Agregar a ChatGPT otra vez",
+    "chatGptMissing": "ChatGPT aún no está en este equipo. Descarga la app de escritorio en chatgpt.com/download y vuelve a presionar Agregar a ChatGPT.",
+    "chatGptFailed": "Exhibit no pudo agregarse a ChatGPT: {{reason}}",
+    "addExhibit": "Agregar Exhibit",
+    "addAgainShort": "Agregar otra vez",
+    "fetching": "La página de descarga está abierta en tu navegador. Instala {{app}} y regresa aquí.",
+    "addedMark": "Agregado"
   }
 }

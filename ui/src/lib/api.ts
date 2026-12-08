@@ -582,6 +582,23 @@ export const similar = (id: Id, limit: number) => invoke<Similar[]>("similar", {
 export const exhibitions = () => invoke<Exhibition[]>("exhibitions");
 /** The setup prompt for the owner's AI agent; `replyIn` names the language it answers in. */
 export const agentPrompt = (replyIn: string | null) => invoke<string>("agent_prompt", { replyIn });
+/** What "Add to Claude" did: Claude asks to install Exhibit, the extension waits in its folder to be dropped into Claude, or Claude is not on this PC. */
+export type ClaudeAdd = { how: "opened" } | { how: "shown"; path: string } | { how: "missing" };
+/** Writes Exhibit's Claude Desktop extension for this library and hands it to Claude. */
+export const addToClaude = () => invoke<ClaudeAdd>("add_to_claude");
+/** A chat app Exhibit adds itself to in one press. */
+export type ChatApp = "claude" | "chatgpt";
+/** Where a chat app stands with Exhibit: not on this PC, on it without Exhibit, or with it. */
+export type Presence = "missing" | "ready" | "added";
+export type ChatApps = Record<ChatApp, Presence>;
+/** Where Claude Desktop and the ChatGPT desktop app stand with Exhibit, read from their own files. */
+export const chatApps = () => invoke<ChatApps>("chat_apps");
+/** Opens the app's download page in the browser. */
+export const getChatApp = (app: ChatApp) => invoke<null>("get_chat_app", { app });
+/** What "Add to ChatGPT" did. */
+export type ChatGptAdd = { how: "added" } | { how: "missing" };
+/** Adds Exhibit to the ChatGPT desktop app's settings, which Codex shares. */
+export const addToChatGpt = () => invoke<ChatGptAdd>("add_to_chatgpt");
 export const item = (id: Id) => invoke<ItemDetail>("item", { id });
 /** A work's cast with portraits; the first ask fetches and caches them. */
 export const cast = (id: Id) => invoke<CastMember[]>("cast", { id });
@@ -649,6 +666,9 @@ export const onJobStatus = (cb: (s: JobStatus) => void): Promise<UnlistenFn> =>
   listen<JobStatus>("job-status", (e) => cb(e.payload));
 export const onToolsDownload = (cb: (s: DownloadStatus) => void): Promise<UnlistenFn> =>
   listen<DownloadStatus>("tools-download", (e) => cb(e.payload));
+/** An agent or the CLI asked this window to play a work, as if the owner had pressed Play. */
+export const onPlayRequested = (cb: (p: { id: Id; resume: boolean }) => void): Promise<UnlistenFn> =>
+  listen<{ id: Id; resume: boolean }>("play-requested", (e) => cb(e.payload));
 export const onPlayEnded = (cb: (p: PlayEnded) => void): Promise<UnlistenFn> =>
   listen<PlayEnded>("play-ended", (e) => cb(e.payload));
 
