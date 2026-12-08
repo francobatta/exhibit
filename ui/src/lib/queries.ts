@@ -41,6 +41,7 @@ export const keys = {
   item: (id: Id) => ["library", "item", id] as const,
   similar: (id: Id) => ["library", "similar", id] as const,
   exhibitions: ["library", "exhibitions"] as const,
+  spotlight: ["library", "spotlight"] as const,
   cast: (id: Id) => ["library", "cast", id] as const,
   needsReview: ["library", "needs-review"] as const,
   services: ["library", "services"] as const,
@@ -87,7 +88,7 @@ export function useShelf(shelf: Shelf, limit: number) {
   return useQuery({ queryKey: keys.shelf(shelf, limit), queryFn: () => api.shelf(shelf, limit) });
 }
 
-/** Several shelves at once, each a named shelf or one page of a search (Home's programme). */
+/** Several shelves at once, each a named shelf or one page of a search (Home's shelves). */
 export function useRows(sources: ReadonlyArray<{ shelf: Shelf; limit: number } | { query: SearchQuery }>) {
   return useQueries({
     queries: sources.map((s) =>
@@ -136,6 +137,11 @@ const ITEM_STALE = 10 * 60_000;
 /** The exhibitions hanging on Home. An agent hanging one from outside reaches the window through the library's change. */
 export function useExhibitions() {
   return useQuery({ queryKey: keys.exhibitions, queryFn: api.exhibitions });
+}
+
+/** The work a curator put forward on Home, or null. An agent setting it reaches the window through the library's change. */
+export function useSpotlight() {
+  return useQuery({ queryKey: keys.spotlight, queryFn: api.spotlight });
 }
 
 /** The works in the library most like `id`, with what links each. */

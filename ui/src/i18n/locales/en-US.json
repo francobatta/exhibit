@@ -285,32 +285,7 @@
     "looking": "Exhibit is still looking through your folders.",
     "foundNothing": "Exhibit found nothing to show in your folders. Add another folder in Settings.",
     "hungBy": "Hung by {{name}}",
-    "openOther": "Open Other",
-    "programme": {
-      "morning": "This morning",
-      "afternoon": "This afternoon",
-      "evening": "Tonight",
-      "late": "After hours"
-    },
-    "rows": {
-      "watchlist": "From your watchlist",
-      "long": "Time for a long one",
-      "short": "Under 100 minutes",
-      "acclaimed": "Well reviewed, not seen yet",
-      "autumn": "Autumn evenings",
-      "winter": "Long winter nights",
-      "spring": "Lighter ones for spring",
-      "summer": "Summer adventures"
-    },
-    "why": {
-      "continue": "Where you left off",
-      "watchlist": "On your watchlist",
-      "long": "There is time for a long one",
-      "short": "Short enough to start now",
-      "acclaimed": "Well reviewed, and you have not seen it",
-      "recent": "New to the collection",
-      "loved": "One you loved"
-    }
+    "openOther": "Open Other"
   },
   "show": {
     "label": "Show",

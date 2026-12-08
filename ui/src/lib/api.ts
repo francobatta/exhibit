@@ -56,7 +56,20 @@ export interface Exhibition {
   curator: string | null;
   created_at: number;
   updated_at: number;
+  /** Unix seconds when it comes down by itself. */
+  until: number | null;
   works: Array<{ item: ItemSummary; note: string }>;
+}
+
+/** The one work a curator put forward on Home, with a headline and a line of why. */
+export interface Spotlight {
+  item: ItemSummary;
+  headline: string;
+  note: string;
+  curator: string | null;
+  /** Unix seconds when it stops standing. */
+  until: number | null;
+  set_at: number;
 }
 
 export interface Similar {
@@ -580,6 +593,7 @@ export const search = (query: SearchQuery) => invoke<ItemSummary[]>("search", { 
 export const facets = (kind: ItemKind | null) => invoke<Facets>("facets", { kind });
 export const similar = (id: Id, limit: number) => invoke<Similar[]>("similar", { id, limit });
 export const exhibitions = () => invoke<Exhibition[]>("exhibitions");
+export const spotlight = () => invoke<Spotlight | null>("spotlight");
 /** The setup prompt for the owner's AI agent; `replyIn` names the language it answers in. */
 export const agentPrompt = (replyIn: string | null) => invoke<string>("agent_prompt", { replyIn });
 /** What "Add to Claude" did: Claude asks to install Exhibit, the extension waits in its folder to be dropped into Claude, or Claude is not on this PC. */

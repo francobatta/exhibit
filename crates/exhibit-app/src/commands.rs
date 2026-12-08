@@ -4,6 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
+use exhibit_core::curator::Spotlight;
 use exhibit_core::exhibition::Exhibition;
 use exhibit_core::filter::Facets;
 use exhibit_core::identify::IdentifyScope;
@@ -59,6 +60,12 @@ pub fn facets(state: State<'_, AppState>, kind: Option<ItemKind>) -> ApiResult<F
 #[tauri::command(async)]
 pub fn exhibitions(state: State<'_, AppState>) -> ApiResult<Vec<Exhibition>> {
     Ok(state.lib().exhibitions()?)
+}
+
+/// The work a curator put forward on Home, with its headline and note; none when none stands.
+#[tauri::command(async)]
+pub fn spotlight(state: State<'_, AppState>) -> ApiResult<Option<Spotlight>> {
+    Ok(state.lib().spotlight()?)
 }
 
 #[tauri::command(async)]

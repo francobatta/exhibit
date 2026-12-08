@@ -63,6 +63,7 @@ fn main() {
             commands::facets,
             commands::similar,
             commands::exhibitions,
+            commands::spotlight,
             commands::agent_prompt,
             claude::add_to_claude,
             chatgpt::add_to_chatgpt,
