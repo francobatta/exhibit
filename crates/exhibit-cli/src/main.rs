@@ -121,6 +121,37 @@ enum Command {
     },
     #[command(subcommand)]
     Taste(TasteCmd),
+    /// Exhibitions: shelves a curator hangs on Home
+    #[command(subcommand)]
+    Exhibition(ExhibitionCmd),
+    /// The one work Home puts forward, with a curator's headline and note
+    #[command(subcommand)]
+    Spotlight(SpotlightCmd),
+    /// The people in a role, with how many of their works you have, have watched and loved
+    People {
+        /// director, writer, cinematographer, composer, editor or cast
+        role: String,
+        #[arg(long, value_enum, default_value = "works")]
+        by: PeopleBy,
+        /// Only people with at least this many works
+        #[arg(long, default_value_t = 2)]
+        min_works: u32,
+        #[arg(long, default_value_t = 25)]
+        limit: u32,
+    },
+    /// Leads for a curator: what waits longest, what was left half-way, loved and unexplored
+    /// keywords, directors partly seen and unseen
+    Leads,
+    /// What at least two of these works share: people, keywords, genres, the decade
+    Threads {
+        #[arg(required = true, num_args = 2..)]
+        ids: Vec<Id>,
+    },
+    /// What agents put forward lately, and when each was played after
+    Picks {
+        #[arg(long, default_value_t = 30)]
+        limit: u32,
+    },
     #[command(subcommand)]
     Tools(ToolsCmd),
     #[command(subcommand)]
@@ -202,6 +233,49 @@ enum ReviewCmd {
         #[arg(long)]
         year: Option<i32>,
     },
+}
+
+#[derive(Subcommand)]
+enum ExhibitionCmd {
+    List,
+    /// Hang one from a JSON file ("-" for stdin): {"title", "wall_text", "works": [{"id",
+    /// "note"}], "curator", "id" to replace one, "until" in unix seconds}
+    Hang {
+        file: PathBuf,
+        /// Comes down by itself after this many days
+        #[arg(long)]
+        days: Option<f64>,
+    },
+    /// Take one down
+    Down {
+        id: Id,
+    },
+}
+
+#[derive(Subcommand)]
+enum SpotlightCmd {
+    Get,
+    Set {
+        id: Id,
+        #[arg(long)]
+        headline: String,
+        #[arg(long, default_value = "")]
+        note: String,
+        /// Stands this many hours, then Home goes back to what is under way
+        #[arg(long)]
+        hours: Option<f64>,
+        #[arg(long)]
+        curator: Option<String>,
+    },
+    Clear,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum PeopleBy {
+    Works,
+    Unwatched,
+    Watched,
+    Rating,
 }
 
 #[derive(Subcommand)]

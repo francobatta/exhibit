@@ -8,7 +8,7 @@ use crate::activity::my_rating_sql;
 use crate::db;
 use crate::error::Result;
 use crate::filter::Count;
-use crate::model::Id;
+use crate::model::{Id, ItemKind};
 use crate::query::{self, ItemSummary, LIB_CTE, TREE_CTE, online_sources};
 use crate::volume::Volumes;
 use rusqlite::{Connection, params};
@@ -81,6 +81,8 @@ const LEADS: usize = 10;
 /// A rating at or above this, of 1, counts as rated highly.
 const HIGH: f64 = 0.8;
 const UNTOUCHED: i64 = 14 * 86_400;
+/// The share of a film that counts as begun.
+const STARTED: f32 = 0.03;
 
 /// Every film and show in the library, each with the owner's rating (0 to 1) and when it came in.
 struct Library {
@@ -220,7 +222,10 @@ pub fn leads(c: &Connection, v: &dyn Volumes) -> Result<Leads> {
     let mut unfinished: Vec<Aged> = lib
         .items
         .values()
-        .filter(|s| !s.watched)
+        // A film opened and closed at once was not left half-way; a show under way was.
+        .filter(|s| {
+            !s.watched && (s.kind == ItemKind::Show || s.progress.unwrap_or(0.0) >= STARTED)
+        })
         .filter_map(|s| {
             let last = *played.get(&s.id)?;
             (now - last >= UNTOUCHED).then(|| Aged {
