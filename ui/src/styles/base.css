@@ -1,4 +1,4 @@
-@layer ui-sdk;
+@import "@ui-sdk/core/layer.css";
 
 @import "tailwindcss";
 @import "./tokens.css";
@@ -179,6 +179,40 @@
   }
   .range-thumb:active::-webkit-slider-thumb {
     cursor: grabbing;
+  }
+
+  /* Settings' controls, at the large size. */
+  .scale-large {
+    --control-height: var(--control-height-large);
+    --control-pad: var(--control-pad-large);
+    --control-text: var(--control-text-large);
+    --fact-text: var(--fact-text-large);
+    --switch-height: var(--switch-height-large);
+    --switch-width: var(--switch-width-large);
+    --switch-thumb: var(--switch-thumb-large);
+    --switch-travel: var(--switch-travel-large);
+  }
+
+  /* A Settings room comes in from the side of the rail it was chosen from, on transform and opacity only. */
+  [data-slot="tabs-panel"][data-room] {
+    transition:
+      translate var(--dur-open) var(--curve-out),
+      opacity var(--dur-screen) var(--curve-out);
+    &[data-starting-style] {
+      opacity: 0;
+    }
+    &[data-starting-style][data-activation-direction="down"] {
+      translate: 0 var(--settings-shift);
+    }
+    &[data-starting-style][data-activation-direction="up"] {
+      translate: 0 calc(var(--settings-shift) * -1);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      transition: opacity var(--dur-reduced) linear;
+      &[data-starting-style][data-activation-direction] {
+        translate: none;
+      }
+    }
   }
 
   /* A wall's grid region: works scroll softly out under the controls and at the window's foot. */

@@ -50,6 +50,16 @@ afterEach(() => {
 const calls = (cmd: string) => tauri.calls().filter((c) => c.cmd === cmd).map((c) => c.args);
 const button = (within: ParentNode, label: string) => [...within.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === label);
 
+/** Opens Settings in one room, as moving down its rail does. Settings reopens in the last room, so every test names its own. */
+async function openRoom(room: "library" | "services" | "agents" | "display") {
+  screens({ screen: "settings" });
+  await settle(120);
+  await act(async () => {
+    focusItem(`room:${room}`);
+  });
+  await settle(120);
+}
+
 async function focusAndSelect(key: string) {
   await act(async () => {
     focusItem(key);
@@ -60,8 +70,7 @@ async function focusAndSelect(key: string) {
 
 test("removing a folder asks first, and only Remove removes it", async () => {
   tauri.handle("remove_source", () => null);
-  screens({ screen: "settings" });
-  await settle(120);
+  await openRoom("library");
 
   await focusAndSelect("source:4:remove");
   const dialog = document.querySelector('[data-focus-scope="confirm"]')!;
@@ -77,8 +86,7 @@ test("removing a folder asks first, and only Remove removes it", async () => {
 });
 
 test("a missing tool says what it would supply", async () => {
-  screens({ screen: "settings" });
-  await settle(120);
+  await openRoom("library");
   const tools = document.querySelector('section[aria-label="Tools"]')!.textContent!;
   expect(tools).toContain("Found on this PC, version 0.40.0");
   expect(tools).toContain("C:\\mpv\\mpv.exe");
@@ -117,8 +125,7 @@ test("a path set by hand hands back to the download", async () => {
     { ...missing("ffmpeg"), path: "C:\\x\\ffmpeg.exe", version: "ffmpeg version 8.0", source: "downloaded", release: "20261111", downloaded: true },
   ]);
   tauri.handle("set_tool_path", () => null);
-  screens({ screen: "settings" });
-  await settle(120);
+  await openRoom("library");
   const tools = document.querySelector('section[aria-label="Tools"]')!;
   expect(tools.textContent).toContain("Set by you, version 0.40.0");
   expect(tools.textContent).toContain("Downloaded by Exhibit, version 8.0, built November 11, 2026");
@@ -157,12 +164,36 @@ test("a rejected key says what to do here, not on the command line", () => {
 
 test("the intro switch turns the intro off for the next launch", async () => {
   tauri.handle("set_intro", () => null);
-  screens({ screen: "settings" });
-  await settle(120);
+  await openRoom("display");
   expect(document.querySelector('[data-focus-key="display:intro"]')?.getAttribute("aria-checked")).toBe("true");
 
   await focusAndSelect("display:intro");
   expect(calls("set_intro")).toEqual([{ on: false }]);
+});
+
+test("moving down the rail opens each room, and Settings opens again in the room it was left in", async () => {
+  await openRoom("display");
+  expect(activeKey()).toBe("room:display");
+  expect(document.querySelector('[data-focus-key="display:intro"]')).not.toBeNull();
+  expect(document.querySelector('[data-focus-key="folders:add"]')).toBeNull();
+
+  cleanup();
+  screens({ screen: "settings" });
+  await settle(120);
+  expect(activeKey()).toBe("room:display");
+  expect(document.querySelector('[data-focus-key="display:intro"]')).not.toBeNull();
+});
+
+test("each room's name says where it stands, and what needs fixing reads first", async () => {
+  tauri.handle("status", () =>
+    status({ tmdb_key: true, sources: [{ id: 4, path: "D:\Films", volume_id: "a", online: false }] }),
+  );
+  tauri.handle("services", () => [service({ username: "ana", error: "service.unreachable" })]);
+  await openRoom("library");
+  const room = (r: string) => document.querySelector(`[data-focus-key="room:${r}"]`)!.textContent;
+  expect(room("library")).toContain("1 folder not connected");
+  expect(room("services")).toContain("Check Letterboxd");
+  expect(room("display")).toContain("English");
 });
 
 test("Settings stands on the bare wall, and Back gives the screen beneath its backdrop again", async () => {
@@ -200,8 +231,7 @@ const servicesPart = () => document.querySelector('section[aria-label="Services"
 
 test("services_part_shows_each_service_from_the_registry", async () => {
   tauri.handle("services", () => [service({ username: "ana" })]);
-  screens({ screen: "settings" });
-  await settle(120);
+  await openRoom("services");
   const part = servicesPart()!;
   expect(part.textContent).toContain("Letterboxd");
   expect(part.querySelector('[data-focus-key="service:letterboxd:enabled"]')?.getAttribute("aria-checked")).toBe("true");
@@ -210,8 +240,7 @@ test("services_part_shows_each_service_from_the_registry", async () => {
 
 test("with_no_services_registered_the_part_is_absent", async () => {
   tauri.handle("services", () => []);
-  screens({ screen: "settings" });
-  await settle(120);
+  await openRoom("services");
   expect(servicesPart()).toBeNull();
   expect(document.querySelector('section[aria-label="TMDB"]')).not.toBeNull();
 });
@@ -219,8 +248,7 @@ test("with_no_services_registered_the_part_is_absent", async () => {
 test("saving_a_username_says_what_was_found", async () => {
   tauri.handle("services", () => [service()]);
   tauri.handle("connect_service", () => 12);
-  screens({ screen: "settings" });
-  await settle(120);
+  await openRoom("services");
   await focusAndSelect("service:letterboxd:username");
   await typeInto("service:letterboxd:username", "ana");
   await focusAndSelect("service:letterboxd:connect");
@@ -233,8 +261,7 @@ test("a_found_export_is_offered_and_imported", async () => {
   tauri.handle("find_service_export", () => ({ path: "C:\Downloads\export.zip", name: "export.zip", modified: 1 }));
   tauri.handle("import_service_export", () => null);
   tauri.handle("open_export_page", () => null);
-  screens({ screen: "settings" });
-  await settle(120);
+  await openRoom("services");
   expect(calls("find_service_export")).toEqual([]);
   await focusAndSelect("service:letterboxd:history");
   await settle(120);
@@ -248,16 +275,14 @@ test("a_found_export_is_offered_and_imported", async () => {
 
 test("a_service_error_is_worded_from_its_code", async () => {
   tauri.handle("services", () => [service({ username: "ana", error: "service.unreachable" })]);
-  screens({ screen: "settings" });
-  await settle(120);
+  await openRoom("services");
   expect(servicesPart()!.textContent).toContain("Exhibit could not reach the service.");
 });
 
 test("forgetting_asks_first", async () => {
   tauri.handle("services", () => [service({ username: "ana" })]);
   tauri.handle("forget_service", () => null);
-  screens({ screen: "settings" });
-  await settle(120);
+  await openRoom("services");
   await focusAndSelect("service:letterboxd:forget");
   const dialog = document.querySelector('[data-focus-scope="confirm"]')!;
   expect(dialog.textContent).toContain("in Exhibit only");
@@ -277,8 +302,7 @@ test("an_import_report_leaves_out_what_is_zero", async () => {
     last_error: null,
     last_import: { logged: 49, rated: 40, reviewed: 1, liked: 0, watchlisted: 0, not_in_library: 0, unmatched: 0 },
   }));
-  screens({ screen: "settings" });
-  await settle(160);
+  await openRoom("services");
   const text = servicesPart()!.textContent!;
   expect(text).toContain("49 films logged, 40 rated, 1 review.");
   expect(text).not.toContain("watchlist (");
@@ -288,8 +312,7 @@ test("an_import_report_leaves_out_what_is_zero", async () => {
 test("an_old_export_says_to_download_a_new_one", async () => {
   const old = Math.floor(Date.now() / 1000) - 60 * 24 * 3600;
   tauri.handle("services", () => [service({ username: "ana", export_at: old })]);
-  screens({ screen: "settings" });
-  await settle(120);
+  await openRoom("services");
   const text = servicesPart()!.textContent!;
   expect(text).toContain("Download a new export from Letterboxd");
   expect(text).not.toContain("Watchlist from");
@@ -307,8 +330,7 @@ test("signing_in_shows_the_code_and_asks_until_approved", async () => {
     expiresIn: 1800,
   }));
   tauri.handle("poll_sign_in", () => (approved ? "done" : "pending"));
-  screens({ screen: "settings" });
-  await settle(120);
+  await openRoom("services");
   const part = servicesPart()!;
   expect(part.textContent).toContain("Scores from IMDb, Tomatometer, Metacritic, and Letterboxd on your films and shows.");
   await focusAndSelect("service:scores:sign-in");
@@ -334,8 +356,7 @@ test("a_declined_sign_in_says_so_and_offers_it_again", async () => {
   tauri.handle("poll_sign_in", () => {
     throw { kind: "provider", code: "service.sign_in_denied", params: {}, message: "declined" };
   });
-  screens({ screen: "settings" });
-  await settle(120);
+  await openRoom("services");
   await focusAndSelect("service:scores:sign-in");
   await settle(200);
   const part = servicesPart()!;
@@ -347,15 +368,13 @@ test("a_declined_sign_in_says_so_and_offers_it_again", async () => {
 test("a_spent_allowance_says_when_it_carries_on", async () => {
   const until = Math.floor(Date.now() / 1000) + 3600;
   tauri.handle("services", () => [scoresService({ remaining: 0, paused_until: until })]);
-  screens({ screen: "settings" });
-  await settle(120);
+  await openRoom("services");
   expect(servicesPart()!.textContent).toContain("Today's lookups are spent. Exhibit carries on at");
 });
 
 test("a_service_that_needs_nothing_has_only_its_switch", async () => {
   tauri.handle("services", () => [awardsService()]);
-  screens({ screen: "settings" });
-  await settle(120);
+  await openRoom("services");
   const part = servicesPart()!;
   expect(part.textContent).toContain("Laurels and awards on your films.");
   expect(part.querySelector('[data-focus-key="service:awards:enabled"]')).not.toBeNull();
@@ -367,8 +386,7 @@ const tmdbPart = () => document.querySelector('section[aria-label="TMDB"]')!;
 test("with exhibits own key tmdb needs nothing, shows its logo and notice, and your own key waits behind one press", async () => {
   tauri.handle("status", () => status({ tmdb_key: true, tmdb_builtin: true }));
   tauri.handle("services", () => []);
-  screens({ screen: "settings" });
-  await settle(120);
+  await openRoom("services");
   const part = tmdbPart();
   expect(part.querySelector("[data-brand=tmdb]")?.getAttribute("aria-label")).toBe("The Movie Database (TMDB)");
   expect(part.textContent).toContain("This product uses the TMDB API but is not endorsed or certified by TMDB.");
@@ -387,8 +405,7 @@ test("with exhibits own key tmdb needs nothing, shows its logo and notice, and y
 test("the owners own key is used instead and can be removed", async () => {
   tauri.handle("status", () => status({ tmdb_key: true, tmdb_own_key: true, tmdb_builtin: true }));
   tauri.handle("services", () => []);
-  screens({ screen: "settings" });
-  await settle(120);
+  await openRoom("services");
   const part = tmdbPart();
   expect(part.querySelector("[data-tmdb-key]")?.textContent).toBe("Exhibit uses your own key. Remove it to go back to Exhibit's.");
   expect(part.querySelector('[data-focus-key="tmdb:remove"]')).not.toBeNull();
@@ -397,8 +414,7 @@ test("the owners own key is used instead and can be removed", async () => {
 test("a build without a key of its own asks for one as before", async () => {
   tauri.handle("status", () => status());
   tauri.handle("services", () => []);
-  screens({ screen: "settings" });
-  await settle(120);
+  await openRoom("services");
   const part = tmdbPart();
   expect(part.querySelector("[data-tmdb-key]")?.textContent).toBe("No key yet. A key is free from themoviedb.org.");
   expect(part.querySelector<HTMLInputElement>('[data-focus-key="tmdb:field"]')?.getAttribute("placeholder")).toBe("TMDB key");

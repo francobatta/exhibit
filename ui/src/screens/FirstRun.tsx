@@ -10,7 +10,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { useState, type ReactNode } from "react";
 import { BackButton } from "@/components/BackButton";
-import { useAddToClaude, useAgentSetup, useClaudeNext } from "@/components/AgentSetup";
+import { useAddToChat, useAgentSetup } from "@/components/AgentSetup";
 import { FocusButton } from "@/components/FocusButton";
 import { useT } from "@/i18n";
 import { useBrowse } from "@/components/FolderBrowser";
@@ -295,9 +295,8 @@ function ScoresStep({ service, onNext }: { service: ServiceView; onNext: () => v
 function AgentStep({ onNext }: { onNext: () => void }) {
   const t = useT();
   const { copied, copy } = useAgentSetup();
-  const { added, add } = useAddToClaude();
-  const next = useClaudeNext(added);
-  const done = (added !== null && added.how !== "missing") || copied;
+  const { added, add, next, done: inChat } = useAddToChat();
+  const done = inChat || copied;
   return (
     <>
       <Heading title={t("agentSetup.title")}>
@@ -309,10 +308,13 @@ function AgentStep({ onNext }: { onNext: () => void }) {
             {t("common.continue")}
           </FocusButton>
         ) : (
-          <FocusButton focusKey="first:agent:main" variant="solid" onSelect={add}>
-            {added ? t("agentSetup.addAgain") : t("agentSetup.add")}
+          <FocusButton focusKey="first:agent:main" variant="solid" onSelect={() => add("claude")}>
+            {added.claude ? t("agentSetup.addAgain") : t("agentSetup.add")}
           </FocusButton>
         )}
+        <FocusButton focusKey="first:agent:chatgpt" onSelect={() => add("chatgpt")}>
+          {added.chatgpt ? t("agentSetup.addChatGptAgain") : t("agentSetup.addChatGpt")}
+        </FocusButton>
         <FocusButton focusKey="first:agent:copy" onSelect={copy}>
           {copied ? t("agentSetup.copyAgain") : t("agentSetup.copy")}
         </FocusButton>

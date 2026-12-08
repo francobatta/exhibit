@@ -586,6 +586,19 @@ export const agentPrompt = (replyIn: string | null) => invoke<string>("agent_pro
 export type ClaudeAdd = { how: "opened" } | { how: "shown"; path: string } | { how: "missing" };
 /** Writes Exhibit's Claude Desktop extension for this library and hands it to Claude. */
 export const addToClaude = () => invoke<ClaudeAdd>("add_to_claude");
+/** A chat app Exhibit adds itself to in one press. */
+export type ChatApp = "claude" | "chatgpt";
+/** Where a chat app stands with Exhibit: not on this PC, on it without Exhibit, or with it. */
+export type Presence = "missing" | "ready" | "added";
+export type ChatApps = Record<ChatApp, Presence>;
+/** Where Claude Desktop and the ChatGPT desktop app stand with Exhibit, read from their own files. */
+export const chatApps = () => invoke<ChatApps>("chat_apps");
+/** Opens the app's download page in the browser. */
+export const getChatApp = (app: ChatApp) => invoke<null>("get_chat_app", { app });
+/** What "Add to ChatGPT" did. */
+export type ChatGptAdd = { how: "added" } | { how: "missing" };
+/** Adds Exhibit to the ChatGPT desktop app's settings, which Codex shares. */
+export const addToChatGpt = () => invoke<ChatGptAdd>("add_to_chatgpt");
 export const item = (id: Id) => invoke<ItemDetail>("item", { id });
 /** A work's cast with portraits; the first ask fetches and caches them. */
 export const cast = (id: Id) => invoke<CastMember[]>("cast", { id });

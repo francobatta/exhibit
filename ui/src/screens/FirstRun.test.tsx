@@ -32,7 +32,7 @@ const heading = () => document.querySelector("h1")?.textContent;
 
 /** The last step, the AI agent, skipped: first run ends at Home. */
 async function skipAgent() {
-  expect(heading()).toBe("Connect Claude");
+  expect(heading()).toBe("Connect Claude or ChatGPT");
   expect(activeKey()).toBe("first:agent:main");
   await choose("first:agent:skip");
 }
@@ -202,7 +202,7 @@ test("the agent step adds Exhibit to Claude with one press, says what to do ther
   screens({ screen: "firstRun" });
   await settle(120);
   await choose("first:folder:skip");
-  expect(heading()).toBe("Connect Claude");
+  expect(heading()).toBe("Connect Claude or ChatGPT");
 
   const main = () => document.querySelector('[data-focus-key="first:agent:main"]')!;
   expect(main().textContent).toBe("Add to Claude");
@@ -229,6 +229,26 @@ test("without Claude, the agent step says where to get it and stays", async () =
   expect(document.body.textContent).toContain("claude.ai/download");
   expect(document.querySelector('[data-focus-key="first:agent:main"]')!.textContent).toBe("Add to Claude again");
   expect(document.querySelector('[data-focus-key="first:agent:skip"]')).not.toBeNull();
+});
+
+test("the agent step adds Exhibit to ChatGPT with one press, says to restart it, then goes on", async () => {
+  tauri.handle("status", () => BUILT_IN);
+  tauri.handle("detect_tools", () => [found("mpv"), found("ffmpeg")]);
+  tauri.handle("services", () => []);
+  tauri.handle("add_to_chatgpt", () => ({ how: "added" }));
+  screens({ screen: "firstRun" });
+  await settle(120);
+  await choose("first:folder:skip");
+  await choose("first:agent:chatgpt");
+  await settle();
+  expect(tauri.calls().some((c) => c.cmd === "add_to_chatgpt")).toBe(true);
+  expect(document.body.textContent).toContain("Quit ChatGPT and open it again");
+  // Focus stays on the button pressed; the main button now goes on.
+  expect(activeKey()).toBe("first:agent:chatgpt");
+  expect(document.querySelector('[data-focus-key="first:agent:chatgpt"]')!.textContent).toBe("Add to ChatGPT again");
+  expect(document.querySelector('[data-focus-key="first:agent:main"]')!.textContent).toBe("Continue");
+  await choose("first:agent:main");
+  expect(useNav.getState().current).toEqual({ screen: "home" });
 });
 
 test("another agent takes the setup prompt from the same step", async () => {

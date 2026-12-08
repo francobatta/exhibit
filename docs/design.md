@@ -136,7 +136,7 @@ The project has failed, even if it works, when:
 - Every score carries its source's mark; none reads as Exhibit's own. An export row that cannot be
   matched surely is left out and counted, never guessed. Adapters only read.
 - A service that is off or never set up leaves no trace: no empty rows, greyed filters or nags.
-  Services are one part of Settings.
+  Services are one room of Settings.
 
 ## 10. Interface
 
@@ -171,8 +171,11 @@ evening lamp, lower and warmer after midnight).
   (runtime, state, marks; then "English and 2 other languages, 19 subtitles"). Stacks where narrow.
 - **Needs review**, **Ask** (one button from anywhere, on-screen keyboard with a pad; plain search
   until stage 4), **First run** (add a folder, offer to download missing tools, MDBList sign-in, then the AI agent).
-- **Settings:** one screen. Sources, tools, TMDB key, agent key, Services, AI agent, Display (full screen,
-  intro), Language and Dates.
+- **Settings:** one screen, in four rooms down a rail (owner, 2026-12): Library (folders, tools),
+  Services (TMDB, then each service), AI agents (Claude, ChatGPT, another agent, agent key),
+  Display (language, dates, full screen, intro). Each room's name says where it stands, the thing
+  to fix first. Focus on a name opens its room; Right or A goes in; Left from a control with
+  nothing beside it comes back. Large type and controls throughout; a switch is its whole row.
 - **Intro:** the lit E spawns, creeps while the library opens, then zooms through its hole onto
   Home; about 1.5 s, silent, any button skips without acting on Home; one switch in Settings.
 
@@ -210,6 +213,13 @@ designed empty, loading, offline and error states.
    else shown in its folder); Claude asks to install, and that is all. No config file is edited.
    Tools and prompts carry plain titles for Claude's screens. Exhibit's window never uses the
    owner's Claude subscription: Anthropic does not allow it, so the built-in agent stays on a key.
+   **ChatGPT** the same way (owner, 2026-12): "Add to ChatGPT" adds Exhibit to
+   `~/.codex/config.toml`, which the ChatGPT desktop app shares with Codex; ChatGPT reads it as it
+   opens, so the owner quits and reopens it. Settings shows each app by its own mark, with whether
+   it is on this computer and has Exhibit; a missing one opens its download page. **In a chat**,
+   picks hang as a small wall (an MCP App, from `show_works` and `hang_exhibition`): posters, the
+   chosen work's placard, Play and More like this. The model reads titles only; posters travel
+   beside them.
    **Other agents** follow a hosted service's setup link (owner, 2026-11): "Copy setup prompt"
    copies one line that sends the agent to `agent-setup.md`, written into the data directory on
    each copy for this exe and this library; the file has the agent check the server

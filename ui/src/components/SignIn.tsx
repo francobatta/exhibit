@@ -70,7 +70,7 @@ export function SignIn({ id, name, focusKey, onDone }: { id: string; name: strin
     return (
       <>
         {error && (
-          <p role="alert" className="font-display text-body text-label">
+          <p role="alert" className="font-display text-(length:--fact-text) text-label">
             {error}
           </p>
         )}

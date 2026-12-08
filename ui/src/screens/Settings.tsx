@@ -1,30 +1,33 @@
-// Settings: one screen on the bare wall, five parts and nothing else. Folders (each with whether its drive is
-// connected, and Remove), tools (where each came from, or what is missing without it, and one
-// download for both), the TMDB key, the agent key, and the display: full screen and the intro.
-// Opening it detects the tools again. Opened from the mpv error or Fix match, it lands on the part
-// that fixes it.
+// Settings: one screen on the bare wall, in four rooms named down a rail. Library: the folders
+// (each with whether its drive is connected, and Remove) and the tools (where each came from, or
+// what is missing without it, and one download for both). Services: TMDB and the outside services.
+// AI agents: Claude, ChatGPT, any other agent, and the agent key. Display: language, dates, full
+// screen and the intro. Each room's name says where it stands, so a problem shows from the rail.
+// Moving down the rail opens each room; Right or A goes in, Left comes back. Opening it detects
+// the tools again. Opened from the mpv error or Fix match, it lands on the control that fixes it.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useScreenBackdrop } from "@/components/Backdrop";
+import { ChatApps } from "@/components/ChatApps";
 import { confirm } from "@/components/Dialog";
 import { FocusButton } from "@/components/FocusButton";
-import { useAddToClaude, useAgentSetup, useClaudeNext } from "@/components/AgentSetup";
 import { useBrowse } from "@/components/FolderBrowser";
 import { Lamp } from "@/components/Lamp";
+import { SecretForm } from "@/components/SecretForm";
 import { ServiceMark } from "@/components/ServiceMark";
 import { SignIn } from "@/components/SignIn";
-import { TmdbLogo } from "@/components/TmdbLogo";
-import { SecretForm } from "@/components/SecretForm";
 import { TextField } from "@/components/TextField";
+import { TmdbLogo } from "@/components/TmdbLogo";
 import { line, ToolLines, useSetToolPath } from "@/components/ToolLines";
 import { DownloadButton, DownloadNote } from "@/components/ToolsDownload";
 import { ErrorState, Loading } from "@/components/states";
-import { Switch } from "@/components/ui/switch";
+import { SwitchRow as SwitchRowPart } from "@/components/ui/switch";
+import { Tabs, TabsList, TabsMarker, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
 import { focusItem } from "@/focus/bridge";
-import { FocusGroup, FocusScope, useFocusItem } from "@/focus/react";
+import { FocusGroup, FocusScope, useFocusItem, useInputMode } from "@/focus/react";
 import {
   DATE_FORMATS,
   LANGUAGE_NAMES,
@@ -51,6 +54,7 @@ import {
 import { facts, listed, timeOfDay, writeDate } from "@/lib/format";
 import {
   keys,
+  useChatApps,
   useConnectService,
   useForgetService,
   useFullscreen,
@@ -61,16 +65,29 @@ import {
   useStatus,
   useTools,
 } from "@/lib/queries";
-import { clearLabel } from "@/lib/tools";
+import { clearLabel, toolFound } from "@/lib/tools";
+import { cn } from "@/lib/utils";
 import type { SettingsPart } from "@/nav/stack";
 
+type Room = "library" | "services" | "agents" | "display";
+const ROOMS: readonly Room[] = ["library", "services", "agents", "display"];
+
+/** The room open when Settings last closed, so it opens there again. */
+let lastRoom: Room = "library";
+
+function roomOf(part: SettingsPart | undefined): Room {
+  if (part === "tools") return "library";
+  if (part === "tmdb") return "services";
+  return lastRoom;
+}
+
 /**
- * Where focus lands as Settings opens: "Add folder", or the control that fixes what sent the owner
- * here. For mpv, the download when it is missing; its path when one set by hand fails.
+ * Where focus lands as Settings opens: the open room's name, or the control that fixes what sent
+ * the owner here. For mpv, the download when it is missing; its path when one set by hand fails.
  */
 function settingsLanding(part: SettingsPart | undefined, tools: ToolStatus[]): string {
   if (part === "tmdb") return "tmdb:field";
-  if (part !== "tools") return "folders:add";
+  if (part !== "tools") return `room:${roomOf(part)}`;
   const mpv = tools.find((t) => t.tool === "mpv");
   return mpv?.source === "manual" ? "tool:mpv:set" : "tools:download";
 }
@@ -94,85 +111,212 @@ export function Settings({ part }: { part?: SettingsPart }) {
       />
     );
   }
-  return <Parts status={status.data} tools={tools.data} part={part} />;
+  return <Rooms status={status.data} tools={tools.data} part={part} />;
 }
 
-function Parts({ status, tools, part }: { status: LibraryStatus; tools: ToolStatus[]; part?: SettingsPart }) {
-  // Settings takes focus as it opens, wherever it was opened from (the top bar, a dialog).
-  // Where to land is fixed as Settings opens, so detecting the tools again never moves focus.
+function Rooms({ status, tools, part }: { status: LibraryStatus; tools: ToolStatus[]; part?: SettingsPart }) {
   const t = useT();
+  // Where to land is fixed as Settings opens, so detecting the tools again never moves focus.
   const [landing] = useState(() => settingsLanding(part, tools));
+  const [room, setRoom] = useState<Room>(() => roomOf(part));
+  const open = (next: Room) => {
+    lastRoom = next;
+    setRoom(next);
+  };
   useEffect(() => {
-    focusItem(landing);
-  }, [landing]);
+    // Settings takes focus as it opens, wherever it was opened from (the top bar, a dialog).
+    if (!focusItem(landing)) focusItem(`room:${roomOf(part)}`);
+  }, [landing, part]);
+  const summary = useSummaries(status, tools);
+  const names: Record<Room, string> = {
+    library: t("settings.library"),
+    services: t("services.title"),
+    agents: t("settings.agents"),
+    display: t("settings.display"),
+  };
+
   return (
-    <FocusScope id="settings" restoreKey={landing} fallbackKey="folders:add">
-      {/* The parts scroll under the title, clear of the top bar. */}
-      <div className="absolute inset-0 flex flex-col pt-bar">
-        <h1 className="px-edge pt-4 pb-6 font-display text-title font-title tracking-title text-label">{t("settings.title")}</h1>
-        <div className="wall-fade min-h-0 flex-1 overflow-y-auto px-edge pb-edge">
-          <Folders sources={status.sources} />
-          <Tools tools={tools} />
-          <Tmdb status={status} />
-          <ServicesPart />
-          <AgentPart />
-          <Part title={t("settings.agentKey")} note={t("settings.agentNote")}>
-            <SetLine set={status.agent_key} />
-            <SecretForm name="agent" label={t("settings.agentKey")} isSet={status.agent_key} />
-          </Part>
-          <LanguagePart />
-          <DatesPart />
-          <Display intro={status.intro} />
-        </div>
+    <FocusScope id="settings" restoreKey={landing} fallbackKey={`room:${room}`}>
+      <div className="scale-large absolute inset-0 flex flex-col pt-bar">
+        <h1 className="px-edge pt-4 pb-10 font-display text-title font-title tracking-title text-label">{t("settings.title")}</h1>
+        <Tabs
+          value={room}
+          onValueChange={(next) => next !== null && open(next as Room)}
+          orientation="vertical"
+          className="grid min-h-0 flex-1 grid-cols-[var(--settings-rail)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-x-20 px-edge"
+        >
+          <FocusGroup id="rooms" orientation="vertical" className="col-start-1 row-start-1">
+            <TabsList aria-label={t("settings.title")} className="relative flex flex-col gap-10 pl-8">
+              {ROOMS.map((r) => (
+                <RoomTab key={r} room={r} name={names[r]} summary={summary[r]} onOpen={open} />
+              ))}
+              <TabsMarker />
+            </TabsList>
+          </FocusGroup>
+          {ROOMS.map((r) => (
+            <TabsPanel
+              key={r}
+              value={r}
+              data-room={r}
+              onKeyDownCapture={(e: KeyboardEvent<HTMLDivElement>) => {
+                if (e.key === "ArrowLeft" && backToRail(e.target, r)) e.preventDefault();
+              }}
+              className="wall-fade col-start-2 row-start-1 min-h-0 scroll-pt-(--space-light) scroll-pb-[calc(var(--space-light)*2)] overflow-y-auto pb-edge outline-none"
+            >
+              <div className="flex max-w-(--settings-measure) flex-col gap-16 pt-1 pb-(--space-light)">
+                {r === "library" && <LibraryRoom sources={status.sources} tools={tools} />}
+                {r === "services" && <ServicesRoom status={status} />}
+                {r === "agents" && <AgentsRoom status={status} />}
+                {r === "display" && <DisplayRoom intro={status.intro} />}
+              </div>
+            </TabsPanel>
+          ))}
+        </Tabs>
       </div>
     </FocusScope>
   );
 }
 
-/** The owner's AI agent: Claude in one press, or the setup prompt for any other agent. */
-function AgentPart() {
+interface Summary {
+  text: string;
+  /** Something in the room needs the owner: the line reads in label white. */
+  attention?: boolean;
+}
+
+/** What each room's name says under it: where that room stands, or the one thing to fix in it. */
+function useSummaries(status: LibraryStatus, tools: ToolStatus[]): Record<Room, Summary> {
   const t = useT();
-  const { copied, copy } = useAgentSetup();
-  const { added, add } = useAddToClaude();
-  const next = useClaudeNext(added);
+  const services = useServices().data ?? [];
+  const apps = useChatApps().data;
+
+  const offline = status.sources.filter((s) => !s.online).length;
+  const lacking = tools.find((tool) => !toolFound(tool));
+  const library: Summary =
+    status.sources.length === 0
+      ? { text: t("settings.summaryNoFolders"), attention: true }
+      : offline > 0
+        ? { text: t("settings.summaryOffline", { count: offline }), attention: true }
+        : lacking
+          ? { text: t("settings.summaryToolMissing", { tool: lacking.tool }), attention: true }
+          : { text: t("settings.summaryFolders", { count: status.sources.length }) };
+
+  const failing = services.find((s) => s.state.enabled && s.state.error !== null);
+  const on = ["TMDB", ...services.filter((s) => s.state.enabled).map((s) => s.name)];
+  const servicesLine: Summary = !status.tmdb_key
+    ? { text: t("settings.summaryTmdbKey"), attention: true }
+    : failing
+      ? { text: t("settings.summaryCheck", { service: failing.name }), attention: true }
+      : { text: listed(on) };
+
+  const inApps = [apps?.claude === "added" && "Claude", apps?.chatgpt === "added" && "ChatGPT"].filter(
+    (a): a is string => typeof a === "string",
+  );
+  const agents: Summary = {
+    text: apps === undefined ? "" : inApps.length > 0 ? t("settings.summaryAgentsIn", { apps: listed(inApps) }) : t("settings.summaryAgentsNone"),
+  };
+
+  return { library, services: servicesLine, agents, display: { text: LANGUAGE_NAMES[language()] } };
+}
+
+/**
+ * A room's name on the rail, with where it stands under it. Focus opens the room, so the owner
+ * sees each one as they pass; Right or A goes into it.
+ */
+function RoomTab({ room, name, summary, onOpen }: { room: Room; name: string; summary: Summary; onOpen: (room: Room) => void }) {
+  const mode = useInputMode();
+  const { ref, props, focused } = useFocusItem<HTMLButtonElement>({
+    key: `room:${room}`,
+    // A click only opens the room; the pad's A and Enter go in.
+    onSelect: () => mode !== "pointer" && enterRoom(room),
+  });
+  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    if (e.key === "ArrowRight" && !e.defaultPrevented && enterRoom(room)) {
+      e.preventDefault();
+      return;
+    }
+    props.onKeyDown(e);
+  };
   return (
-    <Part title={t("agentSetup.settingsTitle")} note={t("agentSetup.settingsNote")}>
-      <FocusGroup id="agent-setup" orientation="horizontal" className="flex gap-4">
-        <FocusButton focusKey="agent-setup:claude" onSelect={add}>
-          {added ? t("agentSetup.addAgain") : t("agentSetup.add")}
-        </FocusButton>
-        <FocusButton focusKey="agent-setup:copy" onSelect={copy}>
-          {copied ? t("agentSetup.copyAgain") : t("agentSetup.copy")}
-        </FocusButton>
-      </FocusGroup>
-      {next && (
-        <p role="status" className="font-reading text-body leading-reading text-label">
-          {next}
-        </p>
-      )}
-    </Part>
+    <TabsTab
+      ref={ref}
+      {...props}
+      value={room}
+      onKeyDown={onKeyDown}
+      onFocus={(e: FocusEvent<HTMLButtonElement>) => {
+        props.onFocus(e);
+        onOpen(room);
+      }}
+      className="group flex flex-col items-start gap-2 text-left outline-none"
+    >
+      <span
+        className={cn(
+          "relative pb-2 font-display text-title leading-(--lead-title) font-title tracking-title transition-colors",
+          "text-label-faint group-hover:text-label-dim group-data-selected:text-label",
+        )}
+      >
+        {name}
+        {focused && <Lamp />}
+      </span>
+      <span
+        aria-live="polite"
+        className={cn(
+          "min-h-[1lh] font-reading text-lead leading-reading",
+          summary.attention ? "text-label" : "text-label-dim",
+        )}
+      >
+        {summary.text}
+      </span>
+    </TabsTab>
   );
 }
 
-/** One part: its name and what it is for on the left, its controls on the right. */
-function Part({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
+/** Focus on the open room's first control. */
+function enterRoom(room: Room): boolean {
+  const first = document.querySelector<HTMLElement>(`[data-room="${room}"] [data-focus-key]`);
+  return first?.dataset.focusKey !== undefined && focusItem(first.dataset.focusKey);
+}
+
+/**
+ * Left from a control with nothing further left in its own row goes back to the room's name on
+ * the rail, wherever the control stands in the room. A text field keeps Left for its caret.
+ */
+function backToRail(target: EventTarget, room: Room): boolean {
+  if (!(target instanceof HTMLElement) || target.dataset.focusKey === undefined) return false;
+  if (target instanceof HTMLInputElement && target.selectionStart !== 0) return false;
+  const group = target.closest("[data-focus-group]");
+  const box = target.getBoundingClientRect();
+  const beside = [...(group?.querySelectorAll<HTMLElement>("[data-focus-key]") ?? [])].some((el) => {
+    if (el === target) return false;
+    const r = el.getBoundingClientRect();
+    return r.right <= box.left + 1 && r.bottom > box.top && r.top < box.bottom;
+  });
+  return !beside && focusItem(`room:${room}`);
+}
+
+/** What a room is for, in a sentence, at its head. */
+function Lede({ children }: { children: ReactNode }) {
+  return <p className="max-w-measure font-reading text-lead leading-reading text-label-soft">{children}</p>;
+}
+
+/** A group of rows in a room: its name, and what it is for when that is not plain. */
+function Group({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
-    <section aria-label={title} className="grid grid-cols-[var(--settings-label)_minmax(0,1fr)] gap-x-16 border-t border-line py-10">
-      <div className="flex flex-col gap-2">
+    <section aria-label={title} className="flex flex-col gap-7">
+      <header className="flex flex-col gap-2 border-t border-line pt-8">
         <h2 className="font-display text-heading font-title tracking-title text-label">{title}</h2>
-        {note && <p className="font-reading text-body leading-reading text-label-dim">{note}</p>}
-      </div>
-      <div className="flex max-w-(--settings-measure) min-w-0 flex-col gap-6">{children}</div>
+        {note && <p className="max-w-measure font-reading text-(length:--fact-text) leading-reading text-label-dim">{note}</p>}
+      </header>
+      {children}
     </section>
   );
 }
 
-/** A thing the part lists: its name, then lines about it, with its buttons on the right. */
+/** A thing a group lists: its name, then lines about it, with its buttons on the right. */
 function Row({ name, lines, actions }: { name: string; lines: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="flex items-start gap-8">
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <p className="truncate font-display text-lead font-ui text-label">{name}</p>
+    <div className="flex items-center gap-8">
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+        <p className="truncate font-display text-heading font-ui text-label">{name}</p>
         {lines}
       </div>
       {actions}
@@ -180,9 +324,15 @@ function Row({ name, lines, actions }: { name: string; lines: ReactNode; actions
   );
 }
 
-function SetLine({ set }: { set: boolean }) {
+function LibraryRoom({ sources, tools }: { sources: Source[]; tools: ToolStatus[] }) {
   const t = useT();
-  return <p className={line}>{set ? t("settings.set") : t("settings.notSet")}</p>;
+  return (
+    <>
+      <Lede>{t("settings.libraryLede")}</Lede>
+      <Folders sources={sources} />
+      <Tools tools={tools} />
+    </>
+  );
 }
 
 function Folders({ sources }: { sources: Source[] }) {
@@ -210,13 +360,17 @@ function Folders({ sources }: { sources: Source[] }) {
   };
 
   return (
-    <Part title={t("settings.folders")} note={t("settings.foldersNote")}>
+    <Group title={t("settings.folders")}>
       {sources.length === 0 && <p className={line}>{t("settings.noFolders")}</p>}
       {sources.map((s) => (
         <Row
           key={s.id}
           name={s.path}
-          lines={<p className={line}>{s.online ? t("settings.connected") : t("settings.notConnected")}</p>}
+          lines={
+            <p className={s.online ? line : "font-display text-(length:--fact-text) text-label"}>
+              {s.online ? t("settings.connected") : t("settings.notConnected")}
+            </p>
+          }
           actions={
             <FocusGroup id={`source-${s.id}`} orientation="horizontal">
               <FocusButton focusKey={`source:${s.id}:remove`} variant="plain" onSelect={() => void remove(s)}>
@@ -226,8 +380,8 @@ function Folders({ sources }: { sources: Source[] }) {
           }
         />
       ))}
-      <FocusGroup id="folders-actions" orientation="horizontal" className="flex gap-3">
-        <FocusButton focusKey="folders:add" onSelect={add}>
+      <FocusGroup id="folders-actions" orientation="horizontal" entry="folders:add" className="flex gap-4">
+        <FocusButton focusKey="folders:add" variant={sources.length === 0 ? "solid" : "line"} onSelect={add}>
           {t("settings.addFolder")}
         </FocusButton>
         <FocusButton focusKey="folders:scan" onSelect={() => api.refresh(null).catch((e: unknown) => toast(plain(e)))}>
@@ -235,7 +389,7 @@ function Folders({ sources }: { sources: Source[] }) {
         </FocusButton>
       </FocusGroup>
       {browser}
-    </Part>
+    </Group>
   );
 }
 
@@ -243,14 +397,14 @@ function Tools({ tools }: { tools: ToolStatus[] }) {
   const t = useT();
   const { browser, choose, set } = useSetToolPath();
   return (
-    <Part title={t("settings.tools")} note={t("settings.toolsNote")}>
+    <Group title={t("settings.tools")} note={t("settings.toolsNote")}>
       {tools.map((tool) => (
         <Row
           key={tool.tool}
           name={tool.tool}
           lines={<ToolLines tool={tool} />}
           actions={
-            <FocusGroup id={`tool-${tool.tool}`} orientation="horizontal" className="flex gap-3">
+            <FocusGroup id={`tool-${tool.tool}`} orientation="horizontal" className="flex gap-4">
               {tool.source === "manual" && (
                 <FocusButton focusKey={`tool:${tool.tool}:clear`} variant="plain" onSelect={() => void set(tool.tool, null)}>
                   {clearLabel(tool)}
@@ -268,7 +422,7 @@ function Tools({ tools }: { tools: ToolStatus[] }) {
       </FocusGroup>
       <DownloadNote />
       {browser}
-    </Part>
+    </Group>
   );
 }
 
@@ -306,6 +460,29 @@ export function keyError(e: ApiError, t: ReturnType<typeof useT>): string {
   return keyRejected(e) ? t("settings.keyRejected") : plain(e);
 }
 
+function ServicesRoom({ status }: { status: LibraryStatus }) {
+  const t = useT();
+  const services = useServices();
+  return (
+    <>
+      <Lede>{t("services.note")}</Lede>
+      <Tmdb status={status} />
+      {services.data && services.data.length > 0 && (
+        <section aria-label={t("services.title")} className="flex flex-col gap-16">
+          {services.data.map((view) => (
+            <ServiceLine key={view.id} view={view} />
+          ))}
+        </section>
+      )}
+    </>
+  );
+}
+
+/** A service's head: its mark and name, large, with its switch at the room's right edge. */
+function ServiceHead({ children }: { children: ReactNode }) {
+  return <div className="flex flex-col gap-4 border-t border-line pt-8">{children}</div>;
+}
+
 /**
  * TMDB, where the library's details come from: its logo and the notice its terms ask for, which
  * key is in use, and the owner's own key. A build with a key of its own needs nothing here; the
@@ -325,20 +502,18 @@ function Tmdb({ status }: { status: LibraryStatus }) {
   const using = own ? t("settings.tmdbUsingOwn") : builtin ? t("settings.tmdbUsingBuiltin") : t("settings.tmdbNoKey");
   const showForm = own || !builtin || overriding;
   return (
-    <Part title={t("settings.tmdb")} note={t("settings.tmdbNote")}>
-      <div className="flex flex-col gap-3">
-        <TmdbLogo />
-        <p className="font-reading text-body leading-reading text-label-dim">
-          {t("settings.tmdbNotice")} <span className="font-display text-label-soft">themoviedb.org</span>
-        </p>
-      </div>
-      <div className="flex flex-col gap-1">
-        <p data-tmdb-key={own ? "own" : builtin ? "builtin" : "none"} className={line}>
+    <section aria-label={t("settings.tmdb")} className="flex flex-col gap-6">
+      <ServiceHead>
+        <TmdbLogo className="h-(--mark-hero-tall) self-start" />
+        <p className="max-w-measure font-reading text-(length:--fact-text) leading-reading text-label-dim">{t("settings.tmdbNote")}</p>
+      </ServiceHead>
+      <div className="flex flex-col gap-1.5">
+        <p data-tmdb-key={own ? "own" : builtin ? "builtin" : "none"} className={builtin || own ? line : "font-display text-(length:--fact-text) text-label"}>
           {using}
         </p>
         {check.checking && <p className={line}>{t("settings.checkingKey")}</p>}
         {check.error !== null && (
-          <p role="alert" className="font-display text-body text-label">
+          <p role="alert" className="font-display text-(length:--fact-text) text-label">
             {keyError(check.error, t)}
           </p>
         )}
@@ -358,7 +533,7 @@ function Tmdb({ status }: { status: LibraryStatus }) {
         <FocusGroup id="tmdb-own" orientation="horizontal" className="flex">
           <FocusButton
             focusKey="tmdb:own"
-            variant="plain"
+            variant="line"
             onSelect={() => {
               setOverriding(true);
               requestAnimationFrame(() => focusItem("tmdb:field"));
@@ -368,7 +543,10 @@ function Tmdb({ status }: { status: LibraryStatus }) {
           </FocusButton>
         </FocusGroup>
       )}
-    </Part>
+      <p className="font-reading text-body leading-reading text-label-faint">
+        {t("settings.tmdbNotice")} <span className="font-display">themoviedb.org</span>
+      </p>
+    </section>
   );
 }
 
@@ -395,25 +573,7 @@ function importedSentence(r: SyncReport, t: ReturnType<typeof useT>): string {
 
 const NEWER_AFTER_S = 30 * 24 * 3600;
 
-/**
- * The services: one line each, drawn only from what the adapter declares. Absent until the
- * registry has said which there are, so nothing else on the screen moves.
- */
-function ServicesPart() {
-  const t = useT();
-  const services = useServices();
-  if (!services.data || services.data.length === 0) return null;
-  return (
-    <Part title={t("services.title")} note={t("services.note")}>
-      <div className="flex flex-col gap-12">
-        {services.data.map((view) => (
-          <ServiceLine key={view.id} view={view} />
-        ))}
-      </div>
-    </Part>
-  );
-}
-
+/** One service, drawn only from what the adapter declares: its switch, where it stands, and what it needs. */
 function ServiceLine({ view }: { view: ServiceView }) {
   const t = useT();
   const { id, name, state } = view;
@@ -541,32 +701,35 @@ function ServiceLine({ view }: { view: ServiceView }) {
         : null;
 
   return (
-    <div className="flex flex-col gap-5">
-      <FocusGroup id={`service-${id}-switch`} orientation="vertical" className="flex flex-col items-start">
-        <SettingSwitch
-          focusKey={key("enabled")}
-          label={
-            <span className="flex items-center gap-3">
-              <ServiceMark service={id} size="line" />
-              {name}
-            </span>
-          }
-          on={state.enabled}
-          state={state.enabled ? t("services.on") : t("services.off")}
-          onChange={(on) => setEnabled.mutate({ id, on }, { onError: (e) => toast(plain(e)) })}
-        />
-      </FocusGroup>
+    <div className="flex flex-col gap-6">
+      <ServiceHead>
+        <FocusGroup id={`service-${id}-switch`} orientation="vertical">
+          <SwitchRow
+            focusKey={key("enabled")}
+            size="title"
+            name={
+              <span className="flex items-center gap-4">
+                <ServiceMark service={id} size="hero" />
+                {name}
+              </span>
+            }
+            on={state.enabled}
+            state={state.enabled ? t("services.on") : t("services.off")}
+            onChange={(on) => setEnabled.mutate({ id, on }, { onError: (e) => toast(plain(e)) })}
+          />
+        </FocusGroup>
+      </ServiceHead>
 
       {what && <p className={line}>{what}</p>}
       {status.map((text, i) => (
-        <p key={i} role={failed ? "alert" : undefined} className={failed ? "font-display text-body text-label" : line}>
+        <p key={i} role={failed ? "alert" : undefined} className={failed ? "font-display text-(length:--fact-text) text-label" : line}>
           {text}
         </p>
       ))}
       {wantsSignIn &&
         (signedIn ? (
           <FocusGroup id={`service-${id}-account`} orientation="horizontal" className="flex">
-            <FocusButton focusKey={key("forget")} variant="plain" onSelect={() => void forgetIt()}>
+            <FocusButton focusKey={key("forget")} variant="plain" className="-ml-(--control-pad)" onSelect={() => void forgetIt()}>
               {t("services.signOut", { service: name })}
             </FocusButton>
           </FocusGroup>
@@ -577,12 +740,12 @@ function ServiceLine({ view }: { view: ServiceView }) {
         <div className="flex flex-col gap-2">
           <p className={line}>{t("services.unmatched", { count: state.unmatched, service: name })}</p>
           <FocusGroup id={`service-${id}-unmatched`} orientation="horizontal" className="flex">
-            <FocusButton focusKey={key("unmatched")} variant="plain" onSelect={() => setUnmatchedShown((on) => !on)}>
+            <FocusButton focusKey={key("unmatched")} variant="plain" className="-ml-(--control-pad)" onSelect={() => setUnmatchedShown((on) => !on)}>
               {unmatchedShown ? t("services.hideUnmatched") : t("services.showUnmatched")}
             </FocusButton>
           </FocusGroup>
           {unmatchedShown && (
-            <ul className="font-reading text-body leading-reading text-label-dim">
+            <ul className="font-reading text-(length:--fact-text) leading-reading text-label-dim">
               {(unmatched.data ?? []).map(([title, year]) => (
                 <li key={`${title}:${year}`}>{year === null ? title : `${title} (${year})`}</li>
               ))}
@@ -592,7 +755,7 @@ function ServiceLine({ view }: { view: ServiceView }) {
       )}
 
       {wantsUsername && (
-        <FocusGroup id={`service-${id}-username`} orientation="horizontal" className="flex items-center gap-3">
+        <FocusGroup id={`service-${id}-username`} orientation="horizontal" entry={key("username")} className="flex items-center gap-4">
           <TextField
             focusKey={key("username")}
             value={username}
@@ -621,13 +784,13 @@ function ServiceLine({ view }: { view: ServiceView }) {
           </FocusGroup>
           {step && (
             <div className="flex flex-col gap-4">
-              <p className="font-reading text-body leading-reading text-label-dim">{t("services.bringHistoryBody", { service: name })}</p>
+              <p className="max-w-measure font-reading text-(length:--fact-text) leading-reading text-label-dim">{t("services.bringHistoryBody", { service: name })}</p>
               {file.data ? (
-                <p className="font-display text-body text-label">{t("services.foundExport", { service: name })}</p>
+                <p className="font-display text-(length:--fact-text) text-label">{t("services.foundExport", { service: name })}</p>
               ) : (
                 <p className={line}>{t("services.waiting")}</p>
               )}
-              <FocusGroup id={`service-${id}-step`} orientation="horizontal" className="flex flex-wrap gap-3">
+              <FocusGroup id={`service-${id}-step`} orientation="horizontal" entry={key("open")} className="flex flex-wrap gap-4">
                 <FocusButton
                   focusKey={key("open")}
                   onBack={closeStep}
@@ -660,11 +823,38 @@ function ServiceLine({ view }: { view: ServiceView }) {
   );
 }
 
+/** The owner's AI agents: Claude or ChatGPT in one press, the setup prompt for any other, and the agent key. */
+function AgentsRoom({ status }: { status: LibraryStatus }) {
+  const t = useT();
+  return (
+    <>
+      <Lede>{t("agentSetup.settingsNote")}</Lede>
+      <ChatApps id="agent-setup" />
+      <Group title={t("settings.agentKey")} note={t("settings.agentNote")}>
+        <p className={line}>{status.agent_key ? t("settings.set") : t("settings.notSet")}</p>
+        <SecretForm name="agent" label={t("settings.agentKey")} isSet={status.agent_key} />
+      </Group>
+    </>
+  );
+}
+
+function DisplayRoom({ intro }: { intro: boolean }) {
+  const t = useT();
+  return (
+    <>
+      <Lede>{t("settings.displayLede")}</Lede>
+      <LanguageGroup />
+      <DatesGroup />
+      <Screen intro={intro} />
+    </>
+  );
+}
+
 /**
  * The language: Exhibit's own words and the library's text from TMDB. A choice speaks at once;
  * the library's text in a language it has not held before follows as the worker fetches it.
  */
-function LanguagePart() {
+function LanguageGroup() {
   const t = useT();
   const client = useQueryClient();
   const choose = (lang: Language) => {
@@ -680,7 +870,7 @@ function LanguagePart() {
     );
   };
   return (
-    <Part title={t("settings.language")} note={t("settings.languageNote")}>
+    <Group title={t("settings.language")} note={t("settings.languageNote")}>
       <Choices
         id="language"
         label={t("settings.language")}
@@ -688,12 +878,12 @@ function LanguagePart() {
         value={language()}
         onChoose={choose}
       />
-    </Part>
+    </Group>
   );
 }
 
 /** How dates are written, each choice shown by today's date written that way. */
-function DatesPart() {
+function DatesGroup() {
   const t = useT();
   const client = useQueryClient();
   const today = new Date();
@@ -711,7 +901,7 @@ function DatesPart() {
     );
   };
   return (
-    <Part title={t("settings.dates")} note={t("settings.datesNote")}>
+    <Group title={t("settings.dates")} note={t("settings.datesNote")}>
       <Choices
         id="dates"
         label={t("settings.dates")}
@@ -722,7 +912,7 @@ function DatesPart() {
         value={currentDateFormat()}
         onChoose={choose}
       />
-    </Part>
+    </Group>
   );
 }
 
@@ -744,7 +934,7 @@ function Choices<V extends string>({
   onChoose: (value: V) => void;
 }) {
   return (
-    <FocusGroup id={id} orientation="horizontal" aria-label={label} className="-ml-4 flex flex-wrap items-center gap-1">
+    <FocusGroup id={id} orientation="horizontal" aria-label={label} className="flex flex-wrap items-center gap-3">
       {options.map((o) => (
         <Choice key={o.value} focusKey={`${id}:${o.value}`} lang={o.lang} pressed={o.value === value} onPress={() => onChoose(o.value)}>
           {o.label}
@@ -773,11 +963,11 @@ function Choice({
       ref={ref}
       {...props}
       lang={lang}
-      variant="plain"
+      variant="line"
       pressed={pressed}
       // A pressed choice stays pressed: another one is chosen instead.
       onPressedChange={(on) => on && onPress()}
-      className="relative focus-visible:bg-transparent focus:text-label"
+      className="relative data-pressed:border-label data-pressed:bg-label/10 focus:border-lamp"
     >
       {children}
       {focused && <Lamp />}
@@ -785,7 +975,7 @@ function Choice({
   );
 }
 
-function Display({ intro }: { intro: boolean }) {
+function Screen({ intro }: { intro: boolean }) {
   const t = useT();
   const client = useQueryClient();
   const { on, set } = useFullscreen();
@@ -795,34 +985,45 @@ function Display({ intro }: { intro: boolean }) {
       (e: unknown) => toast(plain(e)),
     );
   return (
-    <Part title={t("settings.display")} note={t("settings.displayNote")}>
-      <FocusGroup id="display" orientation="vertical" className="flex flex-col items-start gap-6">
+    <section aria-label={t("settings.display")} className="flex flex-col gap-8 border-t border-line pt-8">
+      <FocusGroup id="display" orientation="vertical" className="flex flex-col gap-8">
         {/* The switch appears once the window has said whether it is full screen, never showing a guess. */}
         {on !== undefined && (
-          <SettingSwitch
+          <SwitchRow
             focusKey="display:fullscreen"
-            label={t("settings.fullScreen")}
+            name={t("settings.fullScreen")}
             on={on}
             onChange={(next) => set(next).catch((e: unknown) => toast(plain(e)))}
           />
         )}
-        <SettingSwitch focusKey="display:intro" label={t("settings.intro")} on={intro} onChange={(next) => void setIntro(next)} />
+        <SwitchRow
+          focusKey="display:intro"
+          name={t("settings.intro")}
+          note={t("settings.displayNote")}
+          on={intro}
+          onChange={(next) => void setIntro(next)}
+        />
       </FocusGroup>
-    </Part>
+    </section>
   );
 }
 
-function SettingSwitch({
+/** A setting turned on or off: its name (and what it does) on the left, the switch at the room's right edge. */
+function SwitchRow({
   focusKey,
-  label,
+  name,
+  note,
+  size = "heading",
   on,
   state,
   onChange,
 }: {
   focusKey: string;
-  label: ReactNode;
+  name: ReactNode;
+  note?: string;
+  size?: "heading" | "title";
   on: boolean;
-  /** The state in words, after the switch. */
+  /** The state in words, before the switch. */
   state?: string;
   onChange: (on: boolean) => void;
 }) {
@@ -837,13 +1038,24 @@ function SettingSwitch({
     props.onKeyDown(e);
   };
   return (
-    <label className="flex cursor-pointer items-center gap-6 font-display text-lead font-ui text-label">
-      <span className="relative pb-1.5">
-        {label}
+    <SwitchRowPart
+      ref={ref}
+      {...props}
+      onKeyDown={onKeyDown}
+      checked={on}
+      onCheckedChange={onChange}
+      aside={state !== undefined && <span className="font-reading text-(length:--fact-text) text-label-dim">{state}</span>}
+    >
+      <span
+        className={cn(
+          "relative self-start pb-2 font-display text-label",
+          size === "title" ? "text-title font-title tracking-title" : "text-heading font-ui",
+        )}
+      >
+        {name}
         {focused && <Lamp />}
       </span>
-      <Switch ref={ref} {...props} onKeyDown={onKeyDown} checked={on} onCheckedChange={onChange} />
-      {state !== undefined && <span className="font-reading text-body text-label-dim">{state}</span>}
-    </label>
+      {note && <span className="font-reading text-(length:--fact-text) leading-reading text-label-dim">{note}</span>}
+    </SwitchRowPart>
   );
 }

@@ -290,6 +290,12 @@ export function useNeedsReview() {
  * say counts as no service, and is not asked again each time a part that reads it mounts: screens
  * wait for the first answer, so asking again would send them back to waiting.
  */
+/** Where Claude and ChatGPT stand with Exhibit. Asked again every few seconds while shown, since
+ *  the owner presses Install in Claude, or restarts ChatGPT, away from this window. */
+export function useChatApps() {
+  return useQuery({ queryKey: ["chatApps"], queryFn: api.chatApps, refetchInterval: 3000 });
+}
+
 export function useServices() {
   return useQuery({ queryKey: keys.services, queryFn: api.services, staleTime: ITEM_STALE, retryOnMount: false });
 }

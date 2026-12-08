@@ -53,11 +53,11 @@ export function DownloadNote() {
   return (
     <div className="flex max-w-measure flex-col gap-2">
       {outcome && (
-        <p role={outcome.failed ? "alert" : "status"} className="font-display text-body text-label">
+        <p role={outcome.failed ? "alert" : "status"} className="font-display text-(length:--fact-text) text-label">
           {outcome.text}
         </p>
       )}
-      <p className="font-reading text-body leading-reading text-label-faint">{downloadNote()}</p>
+      <p className="font-reading text-(length:--fact-text) leading-reading text-label-faint">{downloadNote()}</p>
     </div>
   );
 }

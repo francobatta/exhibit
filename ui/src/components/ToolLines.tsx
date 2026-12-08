@@ -12,7 +12,7 @@ import { useBrowse } from "./FolderBrowser";
 import { toast } from "./ui/toast";
 
 /** A quiet line of fact under a name. */
-export const line = "font-display text-body text-label-dim [overflow-wrap:anywhere]";
+export const line = "font-display text-(length:--fact-text) text-label-dim [overflow-wrap:anywhere]";
 
 /** A tool's lines: where it came from and its version, then its path; or what is missing without it. */
 export function ToolLines({ tool, extra }: { tool: ToolStatus; extra?: string }) {
@@ -24,7 +24,7 @@ export function ToolLines({ tool, extra }: { tool: ToolStatus; extra?: string })
       {found ? (
         <p className="font-display text-caption text-label-faint [overflow-wrap:anywhere]">{tool.path}</p>
       ) : (
-        <p className="font-reading text-body leading-reading text-label-dim">
+        <p className="font-reading text-(length:--fact-text) leading-reading text-label-dim">
           {consequence(tool.tool)}
           {extra && ` ${extra}`}
         </p>

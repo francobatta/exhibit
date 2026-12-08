@@ -28,7 +28,7 @@ export const buttonVariants = cva(
         ],
       },
       size: {
-        md: "h-11 px-4 text-body",
+        md: "h-(--control-height) px-(--control-pad) text-(length:--control-text)",
         sm: "h-9 px-3 text-caption",
         icon: "size-11 text-body",
         cue: "h-(--cue-height) gap-3 px-(--cue-pad) text-lead",
