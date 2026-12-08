@@ -173,8 +173,9 @@ evening lamp, lower and warmer after midnight).
   until stage 4), **First run** (add a folder, offer to download missing tools, MDBList sign-in, then the AI agent).
 - **Settings:** one screen, in four rooms down a rail (owner, 2026-12): Library (folders, tools),
   Services (TMDB, then each service), AI agents (Claude, ChatGPT, another agent, agent key),
-  Display (language, dates, full screen, intro). Each room's name says where it stands, the thing
-  to fix first. Focus on a name opens its room; Right or A goes in; Left from a control with
+  Display (language, dates, full screen, intro). The rail is the rooms' names alone, and a room
+  opens on its controls with no lede: a line stays only where the controls would mislead without it
+  (owner, 2026-12). Focus on a name opens its room; Right or A goes in; Left from a control with
   nothing beside it comes back. Large type and controls throughout; a switch is its whole row.
 - **Intro:** the lit E spawns, creeps while the library opens, then zooms through its hole onto
   Home; about 1.5 s, silent, any button skips without acting on Home; one switch in Settings.
@@ -215,8 +216,8 @@ designed empty, loading, offline and error states.
    owner's Claude subscription: Anthropic does not allow it, so the built-in agent stays on a key.
    **ChatGPT** the same way (owner, 2026-12): "Add to ChatGPT" adds Exhibit to
    `~/.codex/config.toml`, which the ChatGPT desktop app shares with Codex; ChatGPT reads it as it
-   opens, so the owner quits and reopens it. Settings shows each app by its own mark, with whether
-   it is on this computer and has Exhibit; a missing one opens its download page. **In a chat**,
+   opens, so the owner quits and reopens it. Settings shows each app by its own mark, a check when
+   it has Exhibit, and one action (Add Exhibit, Add again, Get it); a line only for what to do next. **In a chat**,
    picks hang as a small wall (an MCP App, from `show_works` and `hang_exhibition`): posters, the
    chosen work's placard, Play and More like this. The model reads titles only; posters travel
    beside them.

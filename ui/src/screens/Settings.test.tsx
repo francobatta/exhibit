@@ -184,18 +184,6 @@ test("moving down the rail opens each room, and Settings opens again in the room
   expect(document.querySelector('[data-focus-key="display:intro"]')).not.toBeNull();
 });
 
-test("each room's name says where it stands, and what needs fixing reads first", async () => {
-  tauri.handle("status", () =>
-    status({ tmdb_key: true, sources: [{ id: 4, path: "D:\Films", volume_id: "a", online: false }] }),
-  );
-  tauri.handle("services", () => [service({ username: "ana", error: "service.unreachable" })]);
-  await openRoom("library");
-  const room = (r: string) => document.querySelector(`[data-focus-key="room:${r}"]`)!.textContent;
-  expect(room("library")).toContain("1 folder not connected");
-  expect(room("services")).toContain("Check Letterboxd");
-  expect(room("display")).toContain("English");
-});
-
 test("Settings stands on the bare wall, and Back gives the screen beneath its backdrop again", async () => {
   tauri.handle("home", () => ({ rows: [] }));
   screens({ screen: "home" });
@@ -391,7 +379,7 @@ test("with exhibits own key tmdb needs nothing, shows its logo and notice, and y
   expect(part.querySelector("[data-brand=tmdb]")?.getAttribute("aria-label")).toBe("The Movie Database (TMDB)");
   expect(part.textContent).toContain("This product uses the TMDB API but is not endorsed or certified by TMDB.");
   expect(part.textContent).toContain("themoviedb.org");
-  expect(part.textContent).toContain("Exhibit uses its own key, so there is nothing to set up.");
+  expect(part.textContent).toContain("Using Exhibit's key.");
   expect(part.querySelector('[data-focus-key="tmdb:field"]')).toBeNull();
   await focusAndSelect("tmdb:own");
   await settle(60);
@@ -407,7 +395,7 @@ test("the owners own key is used instead and can be removed", async () => {
   tauri.handle("services", () => []);
   await openRoom("services");
   const part = tmdbPart();
-  expect(part.querySelector("[data-tmdb-key]")?.textContent).toBe("Exhibit uses your own key. Remove it to go back to Exhibit's.");
+  expect(part.querySelector("[data-tmdb-key]")?.textContent).toBe("Using your own key.");
   expect(part.querySelector('[data-focus-key="tmdb:remove"]')).not.toBeNull();
 });
 

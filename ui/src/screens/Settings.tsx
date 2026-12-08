@@ -2,9 +2,10 @@
 // (each with whether its drive is connected, and Remove) and the tools (where each came from, or
 // what is missing without it, and one download for both). Services: TMDB and the outside services.
 // AI agents: Claude, ChatGPT, any other agent, and the agent key. Display: language, dates, full
-// screen and the intro. Each room's name says where it stands, so a problem shows from the rail.
-// Moving down the rail opens each room; Right or A goes in, Left comes back. Opening it detects
-// the tools again. Opened from the mpv error or Fix match, it lands on the control that fixes it.
+// screen and the intro. The rail holds only the rooms' names, and a room says no more than its
+// controls need. Moving down the rail opens each room; Right or A goes in, Left comes back.
+// Opening it detects the tools again. Opened from the mpv error or Fix match, it lands on the
+// control that fixes it.
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
@@ -54,7 +55,6 @@ import {
 import { facts, listed, timeOfDay, writeDate } from "@/lib/format";
 import {
   keys,
-  useChatApps,
   useConnectService,
   useForgetService,
   useFullscreen,
@@ -65,7 +65,7 @@ import {
   useStatus,
   useTools,
 } from "@/lib/queries";
-import { clearLabel, toolFound } from "@/lib/tools";
+import { clearLabel } from "@/lib/tools";
 import { cn } from "@/lib/utils";
 import type { SettingsPart } from "@/nav/stack";
 
@@ -127,7 +127,6 @@ function Rooms({ status, tools, part }: { status: LibraryStatus; tools: ToolStat
     // Settings takes focus as it opens, wherever it was opened from (the top bar, a dialog).
     if (!focusItem(landing)) focusItem(`room:${roomOf(part)}`);
   }, [landing, part]);
-  const summary = useSummaries(status, tools);
   const names: Record<Room, string> = {
     library: t("settings.library"),
     services: t("services.title"),
@@ -148,7 +147,7 @@ function Rooms({ status, tools, part }: { status: LibraryStatus; tools: ToolStat
           <FocusGroup id="rooms" orientation="vertical" className="col-start-1 row-start-1">
             <TabsList aria-label={t("settings.title")} className="relative flex flex-col gap-10 pl-8">
               {ROOMS.map((r) => (
-                <RoomTab key={r} room={r} name={names[r]} summary={summary[r]} onOpen={open} />
+                <RoomTab key={r} room={r} name={names[r]} onOpen={open} />
               ))}
               <TabsMarker />
             </TabsList>
@@ -163,7 +162,8 @@ function Rooms({ status, tools, part }: { status: LibraryStatus; tools: ToolStat
               }}
               className="wall-fade col-start-2 row-start-1 min-h-0 scroll-pt-(--space-light) scroll-pb-[calc(var(--space-light)*2)] overflow-y-auto pb-edge outline-none"
             >
-              <div className="flex max-w-(--settings-measure) flex-col gap-16 pt-1 pb-(--space-light)">
+              {/* A room opens on its first group, without the rule that parts it from the one above. */}
+              <div className="flex max-w-(--settings-measure) flex-col gap-16 pt-1 pb-(--space-light) [&>:first-child_[data-rule]]:border-t-0 [&>:first-child_[data-rule]]:pt-0">
                 {r === "library" && <LibraryRoom sources={status.sources} tools={tools} />}
                 {r === "services" && <ServicesRoom status={status} />}
                 {r === "agents" && <AgentsRoom status={status} />}
@@ -177,52 +177,11 @@ function Rooms({ status, tools, part }: { status: LibraryStatus; tools: ToolStat
   );
 }
 
-interface Summary {
-  text: string;
-  /** Something in the room needs the owner: the line reads in label white. */
-  attention?: boolean;
-}
-
-/** What each room's name says under it: where that room stands, or the one thing to fix in it. */
-function useSummaries(status: LibraryStatus, tools: ToolStatus[]): Record<Room, Summary> {
-  const t = useT();
-  const services = useServices().data ?? [];
-  const apps = useChatApps().data;
-
-  const offline = status.sources.filter((s) => !s.online).length;
-  const lacking = tools.find((tool) => !toolFound(tool));
-  const library: Summary =
-    status.sources.length === 0
-      ? { text: t("settings.summaryNoFolders"), attention: true }
-      : offline > 0
-        ? { text: t("settings.summaryOffline", { count: offline }), attention: true }
-        : lacking
-          ? { text: t("settings.summaryToolMissing", { tool: lacking.tool }), attention: true }
-          : { text: t("settings.summaryFolders", { count: status.sources.length }) };
-
-  const failing = services.find((s) => s.state.enabled && s.state.error !== null);
-  const on = ["TMDB", ...services.filter((s) => s.state.enabled).map((s) => s.name)];
-  const servicesLine: Summary = !status.tmdb_key
-    ? { text: t("settings.summaryTmdbKey"), attention: true }
-    : failing
-      ? { text: t("settings.summaryCheck", { service: failing.name }), attention: true }
-      : { text: listed(on) };
-
-  const inApps = [apps?.claude === "added" && "Claude", apps?.chatgpt === "added" && "ChatGPT"].filter(
-    (a): a is string => typeof a === "string",
-  );
-  const agents: Summary = {
-    text: apps === undefined ? "" : inApps.length > 0 ? t("settings.summaryAgentsIn", { apps: listed(inApps) }) : t("settings.summaryAgentsNone"),
-  };
-
-  return { library, services: servicesLine, agents, display: { text: LANGUAGE_NAMES[language()] } };
-}
-
 /**
- * A room's name on the rail, with where it stands under it. Focus opens the room, so the owner
- * sees each one as they pass; Right or A goes into it.
+ * A room's name on the rail. Focus opens the room, so the owner sees each one as they pass;
+ * Right or A goes into it.
  */
-function RoomTab({ room, name, summary, onOpen }: { room: Room; name: string; summary: Summary; onOpen: (room: Room) => void }) {
+function RoomTab({ room, name, onOpen }: { room: Room; name: string; onOpen: (room: Room) => void }) {
   const mode = useInputMode();
   const { ref, props, focused } = useFocusItem<HTMLButtonElement>({
     key: `room:${room}`,
@@ -246,7 +205,7 @@ function RoomTab({ room, name, summary, onOpen }: { room: Room; name: string; su
         props.onFocus(e);
         onOpen(room);
       }}
-      className="group flex flex-col items-start gap-2 text-left outline-none"
+      className="group flex flex-col items-start text-left outline-none"
     >
       <span
         className={cn(
@@ -256,15 +215,6 @@ function RoomTab({ room, name, summary, onOpen }: { room: Room; name: string; su
       >
         {name}
         {focused && <Lamp />}
-      </span>
-      <span
-        aria-live="polite"
-        className={cn(
-          "min-h-[1lh] font-reading text-lead leading-reading",
-          summary.attention ? "text-label" : "text-label-dim",
-        )}
-      >
-        {summary.text}
       </span>
     </TabsTab>
   );
@@ -293,16 +243,11 @@ function backToRail(target: EventTarget, room: Room): boolean {
   return !beside && focusItem(`room:${room}`);
 }
 
-/** What a room is for, in a sentence, at its head. */
-function Lede({ children }: { children: ReactNode }) {
-  return <p className="max-w-measure font-reading text-lead leading-reading text-label-soft">{children}</p>;
-}
-
-/** A group of rows in a room: its name, and what it is for when that is not plain. */
+/** A group of rows in a room: its name, and a note when the rows alone would mislead. */
 function Group({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
     <section aria-label={title} className="flex flex-col gap-7">
-      <header className="flex flex-col gap-2 border-t border-line pt-8">
+      <header className="flex flex-col gap-2 border-t border-line pt-8" data-rule>
         <h2 className="font-display text-heading font-title tracking-title text-label">{title}</h2>
         {note && <p className="max-w-measure font-reading text-(length:--fact-text) leading-reading text-label-dim">{note}</p>}
       </header>
@@ -325,10 +270,8 @@ function Row({ name, lines, actions }: { name: string; lines: ReactNode; actions
 }
 
 function LibraryRoom({ sources, tools }: { sources: Source[]; tools: ToolStatus[] }) {
-  const t = useT();
   return (
     <>
-      <Lede>{t("settings.libraryLede")}</Lede>
       <Folders sources={sources} />
       <Tools tools={tools} />
     </>
@@ -397,7 +340,7 @@ function Tools({ tools }: { tools: ToolStatus[] }) {
   const t = useT();
   const { browser, choose, set } = useSetToolPath();
   return (
-    <Group title={t("settings.tools")} note={t("settings.toolsNote")}>
+    <Group title={t("settings.tools")}>
       {tools.map((tool) => (
         <Row
           key={tool.tool}
@@ -465,7 +408,6 @@ function ServicesRoom({ status }: { status: LibraryStatus }) {
   const services = useServices();
   return (
     <>
-      <Lede>{t("services.note")}</Lede>
       <Tmdb status={status} />
       {services.data && services.data.length > 0 && (
         <section aria-label={t("services.title")} className="flex flex-col gap-16">
@@ -480,7 +422,7 @@ function ServicesRoom({ status }: { status: LibraryStatus }) {
 
 /** A service's head: its mark and name, large, with its switch at the room's right edge. */
 function ServiceHead({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-4 border-t border-line pt-8">{children}</div>;
+  return <div className="flex flex-col gap-4 border-t border-line pt-8" data-rule>{children}</div>;
 }
 
 /**
@@ -505,7 +447,6 @@ function Tmdb({ status }: { status: LibraryStatus }) {
     <section aria-label={t("settings.tmdb")} className="flex flex-col gap-6">
       <ServiceHead>
         <TmdbLogo className="h-(--mark-hero-tall) self-start" />
-        <p className="max-w-measure font-reading text-(length:--fact-text) leading-reading text-label-dim">{t("settings.tmdbNote")}</p>
       </ServiceHead>
       <div className="flex flex-col gap-1.5">
         <p data-tmdb-key={own ? "own" : builtin ? "builtin" : "none"} className={builtin || own ? line : "font-display text-(length:--fact-text) text-label"}>
@@ -828,7 +769,6 @@ function AgentsRoom({ status }: { status: LibraryStatus }) {
   const t = useT();
   return (
     <>
-      <Lede>{t("agentSetup.settingsNote")}</Lede>
       <ChatApps id="agent-setup" />
       <Group title={t("settings.agentKey")} note={t("settings.agentNote")}>
         <p className={line}>{status.agent_key ? t("settings.set") : t("settings.notSet")}</p>
@@ -839,10 +779,8 @@ function AgentsRoom({ status }: { status: LibraryStatus }) {
 }
 
 function DisplayRoom({ intro }: { intro: boolean }) {
-  const t = useT();
   return (
     <>
-      <Lede>{t("settings.displayLede")}</Lede>
       <LanguageGroup />
       <DatesGroup />
       <Screen intro={intro} />
@@ -870,7 +808,7 @@ function LanguageGroup() {
     );
   };
   return (
-    <Group title={t("settings.language")} note={t("settings.languageNote")}>
+    <Group title={t("settings.language")}>
       <Choices
         id="language"
         label={t("settings.language")}
@@ -901,7 +839,7 @@ function DatesGroup() {
     );
   };
   return (
-    <Group title={t("settings.dates")} note={t("settings.datesNote")}>
+    <Group title={t("settings.dates")}>
       <Choices
         id="dates"
         label={t("settings.dates")}
@@ -985,7 +923,7 @@ function Screen({ intro }: { intro: boolean }) {
       (e: unknown) => toast(plain(e)),
     );
   return (
-    <section aria-label={t("settings.display")} className="flex flex-col gap-8 border-t border-line pt-8">
+    <section aria-label={t("settings.display")} className="flex flex-col gap-8 border-t border-line pt-8" data-rule>
       <FocusGroup id="display" orientation="vertical" className="flex flex-col gap-8">
         {/* The switch appears once the window has said whether it is full screen, never showing a guess. */}
         {on !== undefined && (
@@ -999,7 +937,6 @@ function Screen({ intro }: { intro: boolean }) {
         <SwitchRow
           focusKey="display:intro"
           name={t("settings.intro")}
-          note={t("settings.displayNote")}
           on={intro}
           onChange={(next) => void setIntro(next)}
         />
@@ -1008,11 +945,10 @@ function Screen({ intro }: { intro: boolean }) {
   );
 }
 
-/** A setting turned on or off: its name (and what it does) on the left, the switch at the room's right edge. */
+/** A setting turned on or off: its name on the left, the switch at the room's right edge. */
 function SwitchRow({
   focusKey,
   name,
-  note,
   size = "heading",
   on,
   state,
@@ -1020,7 +956,6 @@ function SwitchRow({
 }: {
   focusKey: string;
   name: ReactNode;
-  note?: string;
   size?: "heading" | "title";
   on: boolean;
   /** The state in words, before the switch. */
@@ -1055,7 +990,6 @@ function SwitchRow({
         {name}
         {focused && <Lamp />}
       </span>
-      {note && <span className="font-reading text-(length:--fact-text) leading-reading text-label-dim">{note}</span>}
     </SwitchRowPart>
   );
 }

@@ -6,10 +6,7 @@
     "title": "Configuración",
     "addFolder": "Agregar carpeta",
     "addAFolder": "Agregar una carpeta",
-    "noFolders": "Todavía no hay carpetas. Agrega las carpetas que tienen tus películas y series.",
-    "libraryLede": "Dónde están tus películas, series y otros videos, y los programas gratuitos que los reproducen. Exhibit solo lee tus archivos.",
-    "summaryNoFolders": "Todavía no hay carpetas",
-    "summaryAgentsNone": "Todavía sin agregar"
+    "noFolders": "Todavía no hay carpetas. Agrega las carpetas que tienen tus películas y series."
   },
   "home": {
     "continueWatching": "Continuar viendo",
@@ -52,7 +49,6 @@
     "addShown": "Exhibit espera como Exhibit.mcpb en la carpeta que se acaba de abrir. En Claude, abre Configuración, luego Extensiones, y suéltalo ahí.",
     "addMissing": "Claude aún no está en este equipo. Descárgalo gratis en claude.ai/download y vuelve a presionar Agregar a Claude.",
     "addFailed": "Exhibit no pudo agregarse a Claude: {{reason}}",
-    "settingsNote": "Pregunta por tu colección en un chat: qué ver esta noche, algo parecido a una película que te encantó, una exposición para Inicio. Presiona una app para agregarle Exhibit.",
     "addChatGpt": "Agregar a ChatGPT",
     "addChatGptAgain": "Agregar a ChatGPT otra vez",
     "chatGptMissing": "ChatGPT aún no está en este equipo. Descarga la app de escritorio en chatgpt.com/download y vuelve a presionar Agregar a ChatGPT.",
@@ -60,8 +56,6 @@
     "addExhibit": "Agregar Exhibit",
     "addAgainShort": "Agregar otra vez",
     "fetching": "La página de descarga está abierta en tu navegador. Instala {{app}} y regresa aquí.",
-    "inClaude": "Agregado. Pregunta en un chat nuevo.",
-    "inChatGpt": "Agregado, también a Codex. Pregunta en un chat nuevo.",
     "addedMark": "Agregado"
   }
 }

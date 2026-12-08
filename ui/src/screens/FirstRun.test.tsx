@@ -100,7 +100,7 @@ test("the tools step leads with the download, shows its progress, and goes on on
   const main = () => document.querySelector('[data-focus-key="first:tools:main"]')!;
   expect(activeKey()).toBe("first:tools:main");
   expect(main().textContent).toBe("Download mpv and ffmpeg");
-  expect(document.body.textContent).toContain("not the mpv or FFmpeg projects");
+  expect(document.body.textContent).toContain("not by the mpv or FFmpeg projects");
 
   await select();
   // The press shows at once, before the download says anything.

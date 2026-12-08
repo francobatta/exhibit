@@ -1,7 +1,7 @@
 // The owner's chat apps, one large row each, known at a glance by their own marks: Claude, ChatGPT
-// (which carries Codex), and any other agent. Each row says where that app stands with Exhibit, read
-// from the app's own files, and pressing it does the one thing that comes next: add Exhibit, add it
-// again, or open the page to get the app. Once pressed, the row says what to do in the app.
+// (which carries Codex), and any other agent. Where an app stands with Exhibit, read from its own
+// files, shows in a check by its name and in its action: add Exhibit, add it again, or open the page
+// to get the app. Once pressed, the row says in a line what to do in the app.
 
 import type { ReactNode } from "react";
 import chatgptMark from "@/assets/brands/chatgpt.png";
@@ -33,22 +33,13 @@ export function ChatApps({ id }: { id: string }) {
       (e: unknown) => toast.error({ title: t("agentSetup.getFailed", { reason: plain(e) }) }),
     );
 
+  // Only what to do next: where the app stands shows in its check and its action. That stays until
+  // it is done: Claude's Install pressed, ChatGPT restarted (which Exhibit cannot see, so it stays).
   const status = (app: ChatApp): string => {
     const now = presence?.[app];
-    // What to do next stays until it is done: Claude's Install pressed, ChatGPT restarted (which
-    // Exhibit cannot see, so it stays).
     if (last === app && next && !(app === "claude" && now === "added")) return next;
     if (fetching === app && now === "missing") return t("agentSetup.fetching", { app: NAME[app] });
-    switch (now) {
-      case "added":
-        return t(app === "claude" ? "agentSetup.inClaude" : "agentSetup.inChatGpt");
-      case "ready":
-        return t("agentSetup.ready");
-      case "missing":
-        return t("agentSetup.missing");
-      default:
-        return "";
-    }
+    return "";
   };
 
   const row = (app: ChatApp, mark: ReactNode) => {
@@ -113,12 +104,12 @@ function AppRow(props: {
       <span aria-hidden className="size-(--app-mark) shrink-0">
         {props.mark}
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-2">
+      <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-center gap-4 font-display text-title font-title tracking-title text-label">
           {props.name}
           {props.added && <Check />}
         </span>
-        <span aria-live="polite" className="min-h-[1lh] font-reading text-lead leading-reading font-text text-label-dim">
+        <span aria-live="polite" className="font-reading text-lead leading-reading font-text text-label-dim not-empty:mt-2">
           {props.status}
         </span>
       </span>
