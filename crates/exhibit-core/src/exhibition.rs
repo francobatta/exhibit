@@ -1,8 +1,10 @@
 //! Exhibitions: small shows hung from the owner's own collection by a curator (an outside agent
 //! through the MCP server, later the built-in one). Each has a title, a short wall text and a
 //! note on every work. Only works the owner has can hang, and every one is checked, so a curator
-//! cannot hang a work that does not exist.
+//! cannot hang a work that does not exist. One may come down by itself at a time the curator
+//! gives (a programme for tonight, a season's shelf), and every work hung joins the picks ledger.
 
+use crate::curator::{self, Via};
 use crate::db;
 use crate::error::{Detail, Error, Result};
 use crate::model::Id;
@@ -40,6 +42,9 @@ pub struct NewExhibition {
     pub works: Vec<Hang>,
     #[serde(default)]
     pub curator: Option<String>,
+    /// Unix seconds when it comes down by itself; `None` hangs until taken down.
+    #[serde(default)]
+    pub until: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -56,6 +61,7 @@ pub struct Exhibition {
     pub curator: Option<String>,
     pub created_at: i64,
     pub updated_at: i64,
+    pub until: Option<i64>,
     /// In the order hung; a work no longer in the library is gone from it.
     pub works: Vec<Exhibited>,
 }
@@ -120,12 +126,15 @@ pub fn save(c: &Connection, e: &NewExhibition) -> Result<Id> {
     }
 
     let now = db::now();
+    curator::check_until(e.until, now)?;
     let tx = db::write_tx(c)?;
+    tx.prepare_cached("DELETE FROM exhibitions WHERE until <= ?1")?
+        .execute([now])?;
     let id = match e.id {
         Some(id) => {
             let n = tx
-                .prepare_cached("UPDATE exhibitions SET title = ?2, wall_text = ?3, curator = ?4, updated_at = ?5 WHERE id = ?1")?
-                .execute(params![id, title, wall, e.curator, now])?;
+                .prepare_cached("UPDATE exhibitions SET title = ?2, wall_text = ?3, curator = ?4, updated_at = ?5, until = ?6 WHERE id = ?1")?
+                .execute(params![id, title, wall, e.curator, now, e.until])?;
             if n == 0 {
                 return Err(Error::NotFound(Detail::coded(
                     "exhibition.unknown",
@@ -137,8 +146,8 @@ pub fn save(c: &Connection, e: &NewExhibition) -> Result<Id> {
             id
         }
         None => {
-            tx.prepare_cached("INSERT INTO exhibitions(title, wall_text, curator, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?4)")?
-                .execute(params![title, wall, e.curator, now])?;
+            tx.prepare_cached("INSERT INTO exhibitions(title, wall_text, curator, created_at, updated_at, until) VALUES (?1, ?2, ?3, ?4, ?4, ?5)")?
+                .execute(params![title, wall, e.curator, now, e.until])?;
             let id = tx.last_insert_rowid();
             tx.prepare_cached(
                 "DELETE FROM exhibitions WHERE id NOT IN \
@@ -153,6 +162,8 @@ pub fn save(c: &Connection, e: &NewExhibition) -> Result<Id> {
         put.execute(params![id, w.id, at as i64, w.note.trim()])?;
     }
     drop(put);
+    let hung: Vec<(Id, &str)> = e.works.iter().map(|w| (w.id, w.note.as_str())).collect();
+    curator::remember(&tx, &hung, Via::Exhibition, now)?;
     tx.commit()?;
     Ok(id)
 }
@@ -169,11 +180,14 @@ fn owned_works(c: &Connection, ids: &[Id]) -> Result<HashSet<Id>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 
-/// Every exhibition hanging, the most recently hung first.
+/// One exhibition's head row.
+type Head = (Id, String, String, Option<String>, i64, i64, Option<i64>);
+
+/// Every exhibition hanging, the most recently hung first; one whose time has passed is down.
 pub fn list(c: &Connection, v: &dyn Volumes) -> Result<Vec<Exhibition>> {
-    let heads: Vec<(Id, String, String, Option<String>, i64, i64)> = c
-        .prepare_cached("SELECT id, title, wall_text, curator, created_at, updated_at FROM exhibitions ORDER BY updated_at DESC, id DESC")?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?
+    let heads: Vec<Head> = c
+        .prepare_cached("SELECT id, title, wall_text, curator, created_at, updated_at, until FROM exhibitions WHERE until IS NULL OR until > ?1 ORDER BY updated_at DESC, id DESC")?
+        .query_map([db::now()], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)))?
         .collect::<rusqlite::Result<_>>()?;
     let hung: Vec<(Id, Id, String)> = c
         .prepare_cached("SELECT exhibition_id, item_id, note FROM exhibition_works ORDER BY exhibition_id, position")?
@@ -188,7 +202,7 @@ pub fn list(c: &Connection, v: &dyn Volumes) -> Result<Vec<Exhibition>> {
     Ok(heads
         .into_iter()
         .map(
-            |(id, title, wall_text, curator, created_at, updated_at)| Exhibition {
+            |(id, title, wall_text, curator, created_at, updated_at, until)| Exhibition {
                 works: hung
                     .iter()
                     .filter(|h| h.0 == id)
@@ -205,6 +219,7 @@ pub fn list(c: &Connection, v: &dyn Volumes) -> Result<Vec<Exhibition>> {
                 curator,
                 created_at,
                 updated_at,
+                until,
             },
         )
         .collect())
@@ -286,6 +301,7 @@ mod tests {
                 })
                 .collect(),
             curator: Some("test".into()),
+            until: None,
         }
     }
 
@@ -342,5 +358,34 @@ mod tests {
         let hung = list(&e.c, &e.v).unwrap();
         assert_eq!(hung.len(), MAX_EXHIBITIONS);
         assert!(hung.iter().all(|x| x.id != first));
+    }
+
+    #[test]
+    fn an_exhibition_comes_down_at_its_time_and_its_works_join_the_picks() {
+        let e = env();
+        let err = save(
+            &e.c,
+            &NewExhibition {
+                until: Some(5),
+                ..show(&e.films[..3], "Gone")
+            },
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains("passed"));
+        let id = save(
+            &e.c,
+            &NewExhibition {
+                until: Some(db::now() + 3600),
+                ..show(&e.films[..3], "Tonight")
+            },
+        )
+        .unwrap();
+        assert_eq!(list(&e.c, &e.v).unwrap()[0].id, id);
+        e.c.execute("UPDATE exhibitions SET until = 1", []).unwrap();
+        assert!(list(&e.c, &e.v).unwrap().is_empty());
+        let picks = curator::picks(&e.c, &e.v, 10).unwrap();
+        assert_eq!(picks.len(), 3);
+        assert!(picks.iter().all(|p| p.via == "exhibition"));
     }
 }

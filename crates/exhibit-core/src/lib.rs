@@ -1,5 +1,7 @@
 pub(crate) mod activity;
 pub mod cast;
+pub mod clock;
+pub mod curator;
 pub mod db;
 pub mod download;
 pub mod error;
@@ -9,6 +11,7 @@ pub mod freshen;
 pub mod handoff;
 pub mod identify;
 mod identify_show;
+pub mod insights;
 pub mod lang;
 pub mod library;
 pub mod matcher;

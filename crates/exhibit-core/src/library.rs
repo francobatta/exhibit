@@ -9,6 +9,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 use crate::cast;
+use crate::curator::{self, NewSpotlight, Pick, Spotlight};
 use crate::db;
 use crate::download::{self, DownloadEvent, DownloadReport, UreqFetch};
 use crate::error::{Detail, Error, Fault, Result};
@@ -16,6 +17,7 @@ use crate::exhibition::{self, Exhibition, NewExhibition};
 use crate::filter::{self, Count, Facets};
 use crate::freshen::{self, FreshenReport};
 use crate::identify::{self, IdentifyReport, IdentifyScope};
+use crate::insights::{self, Leads, PeopleOrder, PersonStat, Thread};
 use crate::lang;
 use crate::model::{Candidate, CastMember, Id, ItemKind, MatchSource, Source};
 use crate::player::{self, PlayOutcome};
@@ -439,6 +441,50 @@ impl Library {
 
     pub fn remove_exhibition(&self, id: Id) -> Result<bool> {
         exhibition::remove(&self.conn, id)
+    }
+
+    /// The work Home puts forward, with its curator's headline and note; see `curator`.
+    pub fn spotlight(&self) -> Result<Option<Spotlight>> {
+        curator::spotlight(&self.conn, &*self.volumes)
+    }
+
+    pub fn set_spotlight(&self, s: &NewSpotlight) -> Result<()> {
+        curator::set_spotlight(&self.conn, s)
+    }
+
+    pub fn clear_spotlight(&self) -> Result<bool> {
+        curator::clear_spotlight(&self.conn)
+    }
+
+    /// Notes that an agent showed these works in a chat, for `picks`.
+    pub fn remember_shown(&self, works: &[(Id, &str)]) -> Result<()> {
+        curator::remember_shown(&self.conn, works)
+    }
+
+    /// What agents put forward, newest first, with when each was played after.
+    pub fn picks(&self, limit: u32) -> Result<Vec<Pick>> {
+        curator::picks(&self.conn, &*self.volumes, limit)
+    }
+
+    /// The people in a role with what the owner has seen of them; see `insights::people`.
+    pub fn people(
+        &self,
+        role: &str,
+        by: PeopleOrder,
+        min_works: u32,
+        limit: u32,
+    ) -> Result<Vec<PersonStat>> {
+        insights::people(&self.conn, &*self.volumes, role, by, min_works, limit)
+    }
+
+    /// Leads for a curator; see `insights::Leads`.
+    pub fn leads(&self) -> Result<Leads> {
+        insights::leads(&self.conn, &*self.volumes)
+    }
+
+    /// What at least two of `ids` share; see `insights::threads`.
+    pub fn threads(&self, ids: &[Id]) -> Result<Vec<Thread>> {
+        insights::threads(&self.conn, ids)
     }
 
     pub fn shelf(&self, shelf: Shelf, limit: u32) -> Result<Vec<ItemSummary>> {
