@@ -15,6 +15,7 @@ import { useChatApps } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { useAddToChat, useAgentSetup } from "./AgentSetup";
 import { FocusButton } from "./FocusButton";
+import { Check, PlateMark } from "./marks";
 import { toast } from "./ui/toast";
 
 const NAME: Record<ChatApp, string> = { claude: "Claude", chatgpt: "ChatGPT" };
@@ -95,6 +96,7 @@ function AppRow(props: {
   added?: boolean;
   onSelect: () => void;
 }) {
+  const t = useT();
   return (
     <FocusButton
       focusKey={props.focusKey}
@@ -107,7 +109,7 @@ function AppRow(props: {
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex items-center gap-4 font-display text-title font-title tracking-title text-label">
           {props.name}
-          {props.added && <Check />}
+          {props.added && <Check label={t("agentSetup.addedMark")} />}
         </span>
         <span aria-live="polite" className="font-reading text-lead leading-reading font-text text-label-dim not-empty:mt-2">
           {props.status}
@@ -120,24 +122,12 @@ function AppRow(props: {
   );
 }
 
-/** Exhibit is in this app: a check in the label's colour, as tall as the name's lowercase. */
-function Check() {
-  const t = useT();
-  return (
-    <svg role="img" aria-label={t("agentSetup.addedMark")} viewBox="0 0 24 24" className="size-[0.6em] text-label-dim" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M4 12.5l5 5L20 6.5" />
-    </svg>
-  );
-}
-
-/** Any other agent: a prompt's mark, drawn in the label's colour on a hairline plate. */
+/** Any other agent: a prompt's mark. */
 function AgentMark() {
   return (
-    <span className="grid size-full place-items-center rounded-(--app-mark-round) border border-line text-label-dim">
-      <svg viewBox="0 0 24 24" className="size-[48%]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M5 7l5 5-5 5" />
-        <path d="M13 17h6" />
-      </svg>
-    </span>
+    <PlateMark>
+      <path d="M5 7l5 5-5 5" />
+      <path d="M13 17h6" />
+    </PlateMark>
   );
 }

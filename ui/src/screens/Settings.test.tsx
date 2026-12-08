@@ -85,12 +85,17 @@ test("removing a folder asks first, and only Remove removes it", async () => {
   expect(calls("remove_source")).toEqual([{ id: 4 }]);
 });
 
-test("a missing tool says what it would supply", async () => {
+const facts = (tool: string) =>
+  [...document.querySelectorAll(`[aria-label="${tool}"] dl > *`)].map((el) => el.textContent);
+
+test("each tool's box gives its facts under labels, and a missing one says what goes without it", async () => {
   await openRoom("library");
   const tools = document.querySelector('section[aria-label="Tools"]')!.textContent!;
-  expect(tools).toContain("Found on this PC, version 0.40.0");
-  expect(tools).toContain("C:\\mpv\\mpv.exe");
-  expect(tools).toContain("ffmpeg makes thumbnails for Other; mpv is used instead.");
+  expect(facts("mpv")).toEqual(["Version", "0.40.0", "Source", "Found on this PC", "File", "C:\\mpv\\mpv.exe"]);
+  const ffmpeg = document.querySelector('[aria-label="ffmpeg"]')!;
+  expect(ffmpeg.querySelector("h3")!.textContent).toBe("ffmpegNot found");
+  expect(ffmpeg.textContent).toContain("Makes the thumbnails for videos in Other. Until it is here, mpv makes them instead.");
+  expect(facts("ffmpeg")).toEqual([]);
   expect(tools).not.toContain("ffprobe");
   expect(calls("detect_tools").length).toBeGreaterThan(0);
 });
@@ -102,7 +107,8 @@ test("opened for a missing mpv, Settings lands on the download, and a failure sa
   await settle(120);
   const download = document.querySelector('[data-focus-key="tools:download"]')!;
   expect(document.activeElement).toBe(download);
-  expect(download.textContent).toBe("Download mpv and ffmpeg");
+  expect(download.textContent).toContain("Latest builds");
+  expect(download.textContent).toContain("Download mpv and ffmpeg");
 
   await select();
   await act(() =>
@@ -127,9 +133,10 @@ test("a path set by hand hands back to the download", async () => {
   tauri.handle("set_tool_path", () => null);
   await openRoom("library");
   const tools = document.querySelector('section[aria-label="Tools"]')!;
-  expect(tools.textContent).toContain("Set by you, version 0.40.0");
-  expect(tools.textContent).toContain("Downloaded by Exhibit, version 8.0, built November 11, 2026");
-  expect(button(tools, "Get the latest")).toBeDefined();
+  expect(facts("mpv")).toEqual(["Version", "0.40.0", "Source", "Set by you", "File", "C:\\mpv\\mpv.exe"]);
+  expect(facts("ffmpeg")).toEqual(["Version", "8.0", "Build", "November 11, 2026", "Source", "Downloaded by Exhibit", "File", "C:\\x\\ffmpeg.exe"]);
+  expect(document.querySelector('[data-focus-key="tools:download"]')!.textContent).toContain("Get the latest");
+  expect(button(tools, "Use Exhibit's download")).toBeDefined();
   await focusAndSelect("tool:mpv:clear");
   expect(calls("set_tool_path")).toEqual([{ tool: "mpv", path: null }]);
 });
@@ -406,4 +413,16 @@ test("a build without a key of its own asks for one as before", async () => {
   const part = tmdbPart();
   expect(part.querySelector("[data-tmdb-key]")?.textContent).toBe("No key yet. A key is free from themoviedb.org.");
   expect(part.querySelector<HTMLInputElement>('[data-focus-key="tmdb:field"]')?.getAttribute("placeholder")).toBe("TMDB key");
+});
+
+test("a running download fills a progress bar along the download box, and its line says how far", async () => {
+  await openRoom("library");
+  await act(() =>
+    tauri.emit("tools-download", { running: true, step: { step: "downloading", done: 30_000_000, total: 60_000_000 }, outcome: null }),
+  );
+  await settle();
+  const bar = document.querySelector('section[aria-label="Tools"] [role="progressbar"]')!;
+  expect(bar.getAttribute("aria-valuenow")).toBe("50");
+  expect(bar.getAttribute("aria-label")).toBe("Downloading, 30 of 60 MB");
+  expect(document.querySelector('[data-focus-key="tools:download"]')!.textContent).toContain("Downloading, 30 of 60 MB");
 });

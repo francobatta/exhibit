@@ -1,10 +1,15 @@
 import { clsx, type ClassValue } from "clsx";
 import { extendTailwindMerge } from "tailwind-merge";
 
-// Our type scale replaces Tailwind's, so tailwind-merge must know `text-title` is a size, not a colour.
+// Our type scale, faces and weights replace Tailwind's, so tailwind-merge must know `text-title` is
+// a size, not a colour, and that `font-reading` (a face) and `font-text` (a weight) do not clash.
 const merge = extendTailwindMerge({
   extend: {
-    theme: { text: ["caption", "body", "lead", "heading", "title", "display", "hero"] },
+    theme: {
+      text: ["caption", "body", "lead", "heading", "title", "display", "hero"],
+      font: ["display", "reading"],
+      "font-weight": ["text", "ui", "title", "poster"],
+    },
   },
 });
 

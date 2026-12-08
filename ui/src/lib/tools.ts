@@ -90,3 +90,35 @@ export function downloadOutcome(s: DownloadStatus): { text: string; failed: bool
 
 /** Said before downloading: the builds are not the projects' own. */
 export const downloadNote = (): string => t("tools.note");
+
+/** What the tool does, under its name. */
+export const toolRole = (tool: Tool): string => (tool === "mpv" ? t("tools.mpvRole") : t("tools.ffmpegRole"));
+
+/** What goes without the tool while it is not found. */
+export const toolWithout = (tool: Tool): string => (tool === "mpv" ? t("tools.mpvWithout") : t("tools.ffmpegWithout"));
+
+export interface ToolFact {
+  label: string;
+  value: string;
+  /** A file's path: set smaller, broken anywhere. */
+  path?: boolean;
+}
+
+/**
+ * The tool's facts, each under its own label: its version, the day its build was made, where it
+ * came from and its file. A path set by hand that has gone keeps its source and file.
+ */
+export function toolFacts(tool: ToolStatus): ToolFact[] {
+  const facts: ToolFact[] = [];
+  if (toolFound(tool) && tool.source !== null) {
+    const version = toolVersion(tool);
+    if (version) facts.push({ label: t("tools.factVersion"), value: version });
+    const built = tool.source === "downloaded" ? releaseDay(tool.release) : null;
+    if (built) facts.push({ label: t("tools.factBuilt"), value: built });
+    facts.push({ label: t("tools.factSource"), value: t(ORIGIN[tool.source]) });
+  } else if (tool.source === "manual") {
+    facts.push({ label: t("tools.factSource"), value: t(ORIGIN.manual) });
+  }
+  if (tool.path !== null) facts.push({ label: t("tools.factFile"), value: tool.path, path: true });
+  return facts;
+}

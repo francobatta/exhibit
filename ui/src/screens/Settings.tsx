@@ -20,8 +20,9 @@ import { ServiceMark } from "@/components/ServiceMark";
 import { SignIn } from "@/components/SignIn";
 import { TextField } from "@/components/TextField";
 import { TmdbLogo } from "@/components/TmdbLogo";
-import { line, ToolLines, useSetToolPath } from "@/components/ToolLines";
-import { DownloadButton, DownloadNote } from "@/components/ToolsDownload";
+import { ToolBox } from "@/components/ToolBox";
+import { line, useSetToolPath } from "@/components/ToolLines";
+import { DownloadBox } from "@/components/ToolsDownload";
 import { ErrorState, Loading } from "@/components/states";
 import { SwitchRow as SwitchRowPart } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsMarker, TabsPanel, TabsTab } from "@/components/ui/tabs";
@@ -65,7 +66,6 @@ import {
   useStatus,
   useTools,
 } from "@/lib/queries";
-import { clearLabel } from "@/lib/tools";
 import { cn } from "@/lib/utils";
 import type { SettingsPart } from "@/nav/stack";
 
@@ -160,7 +160,7 @@ function Rooms({ status, tools, part }: { status: LibraryStatus; tools: ToolStat
               onKeyDownCapture={(e: KeyboardEvent<HTMLDivElement>) => {
                 if (e.key === "ArrowLeft" && backToRail(e.target, r)) e.preventDefault();
               }}
-              className="wall-fade col-start-2 row-start-1 min-h-0 scroll-pt-(--space-light) scroll-pb-[calc(var(--space-light)*2)] overflow-y-auto pb-edge outline-none"
+              className="scroll-fade col-start-2 row-start-1 min-h-0 scroll-pt-(--space-light) scroll-pb-[calc(var(--space-light)*2)] overflow-y-auto pb-edge outline-none"
             >
               {/* A room opens on its first group, without the rule that parts it from the one above. */}
               <div className="flex max-w-(--settings-measure) flex-col gap-16 pt-1 pb-(--space-light) [&>:first-child_[data-rule]]:border-t-0 [&>:first-child_[data-rule]]:pt-0">
@@ -341,29 +341,14 @@ function Tools({ tools }: { tools: ToolStatus[] }) {
   const { browser, choose, set } = useSetToolPath();
   return (
     <Group title={t("settings.tools")}>
-      {tools.map((tool) => (
-        <Row
-          key={tool.tool}
-          name={tool.tool}
-          lines={<ToolLines tool={tool} />}
-          actions={
-            <FocusGroup id={`tool-${tool.tool}`} orientation="horizontal" className="flex gap-4">
-              {tool.source === "manual" && (
-                <FocusButton focusKey={`tool:${tool.tool}:clear`} variant="plain" onSelect={() => void set(tool.tool, null)}>
-                  {clearLabel(tool)}
-                </FocusButton>
-              )}
-              <FocusButton focusKey={`tool:${tool.tool}:set`} onSelect={() => choose(tool.tool)}>
-                {t("settings.setPath")}
-              </FocusButton>
-            </FocusGroup>
-          }
-        />
-      ))}
-      <FocusGroup id="tools-download" orientation="horizontal" className="flex">
-        <DownloadButton tools={tools} focusKey="tools:download" />
-      </FocusGroup>
-      <DownloadNote />
+      <div className="flex flex-col gap-4">
+        {tools.map((tool) => (
+          <ToolBox key={tool.tool} tool={tool} onChoose={() => choose(tool.tool)} onClear={() => void set(tool.tool, null)} />
+        ))}
+        <FocusGroup id="tools-download" orientation="vertical">
+          <DownloadBox tools={tools} focusKey="tools:download" />
+        </FocusGroup>
+      </div>
       {browser}
     </Group>
   );

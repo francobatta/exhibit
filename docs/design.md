@@ -104,7 +104,10 @@ The project has failed, even if it works, when:
 - **Tools are mpv and ffmpeg** (ffprobe was removed). Order: a path set by hand, then a
   downloaded copy, then one detected. One press downloads both from shinchiro's builds (unofficial,
   said beside the button), latest release, matched to the machine. No background update checks.
-  mpv reads technical details; ffmpeg makes thumbnails, with mpv standing in.
+  mpv reads technical details; ffmpeg makes thumbnails, with mpv standing in. In Settings each tool
+  is a box like an app's in AI agents (owner, 2026-12): a check or "Not found", what it does, then its
+  version, build, source and file under labels, with Choose file (and the way back from a file chosen
+  by hand) at its right; the download is a box of its own, filled by a UI SDK Progress line.
 - **Formats:** Dolby Vision, HDR10, each track's best sound (DTS-HD MA, DTS:X, Atmos), and the
   original, commentary, forced and SDH flags. Marks are drawn in the text colour and may come from
   reputable, not only official, sources. The sound mark names the best format on any track.
@@ -175,7 +178,7 @@ evening lamp, lower and warmer after midnight).
   Services (TMDB, then each service), AI agents (Claude, ChatGPT, another agent, agent key),
   Display (language, dates, full screen, intro). The rail is the rooms' names alone, and a room
   opens on its controls with no lede: a line stays only where the controls would mislead without it
-  (owner, 2026-12). Focus on a name opens its room; Right or A goes in; Left from a control with
+  (owner, 2026-12). A room fades at its top only once it has scrolled. Focus on a name opens its room; Right or A goes in; Left from a control with
   nothing beside it comes back. Large type and controls throughout; a switch is its whole row.
 - **Intro:** the lit E spawns, creeps while the library opens, then zooms through its hole onto
   Home; about 1.5 s, silent, any button skips without acting on Home; one switch in Settings.

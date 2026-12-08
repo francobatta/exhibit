@@ -46,6 +46,18 @@
     U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
 }
 
+/* How far a scrolling region fades at each edge (.scroll-fade): only where there is more to see. */
+@property --fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 @layer base {
   /* The screens are drawn on a 120 by 67.5rem (16:9) canvas: 1rem is 16px in a 1920x1080 window.
      Every dimension is in rem, so the layout scales with whichever side of the window is short.
@@ -212,6 +224,38 @@
       &[data-starting-style][data-activation-direction] {
         translate: none;
       }
+    }
+  }
+
+  /* A scrolling region that fades only at an edge with more beyond it, on its own scroll: at rest
+     at the top its first line stands clear, and a region with nothing to scroll never fades. */
+  .scroll-fade {
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      black var(--fade-top),
+      black calc(100% - var(--fade-bottom)),
+      transparent 100%
+    );
+    animation:
+      fade-top linear both,
+      fade-bottom linear both;
+    animation-timeline: scroll(self), scroll(self);
+    animation-range:
+      0 calc(var(--space-light) / 2),
+      calc(100% - var(--space-light)) 100%;
+  }
+  @keyframes fade-top {
+    to {
+      --fade-top: calc(var(--space-light) / 2);
+    }
+  }
+  @keyframes fade-bottom {
+    from {
+      --fade-bottom: var(--space-light);
+    }
+    to {
+      --fade-bottom: 0px;
     }
   }
 
