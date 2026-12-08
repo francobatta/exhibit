@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod chat_apps;
+mod chatgpt;
 mod claude;
 mod commands;
 mod downloads;
@@ -63,6 +65,9 @@ fn main() {
             commands::exhibitions,
             commands::agent_prompt,
             claude::add_to_claude,
+            chatgpt::add_to_chatgpt,
+            chat_apps::chat_apps,
+            chat_apps::get_chat_app,
             commands::item,
             commands::shelf,
             commands::needs_review,

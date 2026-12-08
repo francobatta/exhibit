@@ -265,4 +265,37 @@ async fn a_chat_client_sees_exhibit_by_name_and_plays_through_the_window() {
     let asked = window.join().unwrap().expect("the window was asked");
     assert_eq!((asked.id, asked.resume), (heat, false));
     drop(presence);
+
+    // Picks hang on a wall in the chat: the tool names its view, the model reads a short list, and
+    // the view gets each work's placard in the structured content.
+    let tools = client.list_all_tools().await.unwrap();
+    let show = tools.iter().find(|t| t.name == "show_works").unwrap();
+    let meta = serde_json::to_value(&show.meta).unwrap();
+    assert_eq!(meta["ui"]["resourceUri"], exhibit_mcp::wall::URI);
+    let shown = client
+        .call_tool(
+            CallToolRequestParams::new("show_works").with_arguments(
+                json!({ "title": "Tonight", "works": [{ "id": heat, "note": "Mann's L.A. at night." }] })
+                    .as_object()
+                    .unwrap()
+                    .clone(),
+            ),
+        )
+        .await
+        .unwrap();
+    let said: Value = serde_json::from_str(&text(&shown)).unwrap();
+    assert_eq!(said["shown"][0], "Heat (1995)");
+    let wall = shown.structured_content.unwrap();
+    assert_eq!(wall["heading"], "Tonight");
+    assert_eq!(wall["works"][0]["title"], "Heat");
+    assert_eq!(wall["works"][0]["note"], "Mann's L.A. at night.");
+    assert_eq!(wall["works"][0]["can_play"], true);
+    let view = client
+        .read_resource(rmcp::model::ReadResourceRequestParams::new(
+            exhibit_mcp::wall::URI,
+        ))
+        .await
+        .unwrap();
+    let view = serde_json::to_value(&view).unwrap();
+    assert_eq!(view["contents"][0]["mimeType"], exhibit_mcp::wall::MIME);
 }

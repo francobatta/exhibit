@@ -75,10 +75,15 @@ profile, exhibitions (curated shelves on Home), matches in review, and play. Thr
 the common jobs: `curate_exhibition`, `recommend`, `update_taste_profile`. An open window picks
 up what an agent writes within a second.
 
-**Claude Desktop** takes one press: first run's last step, or Settings > AI agent, has "Add to
+**Claude Desktop** takes one press: first run's last step, or Settings > AI agents, has "Add to
 Claude", which writes `Exhibit.mcpb` (a Claude Desktop extension for this exe and library) into
 the data directory and starts Claude with it; Claude asks to install. A play asked from a chat
 goes to Exhibit's window when it is open on the same library.
+
+**ChatGPT** (the desktop app, and Codex with it) also takes one press: "Add to ChatGPT" writes
+Exhibit's server into `~/.codex/config.toml` (or `CODEX_HOME`), keeping the rest of the file.
+Quit ChatGPT and open it again. In Claude and ChatGPT, `show_works` and `hang_exhibition` show
+their picks as a small wall in the chat (an MCP App), with Play.
 
 **Any other agent** is set up like a hosted service's setup link. The same places copy one line
 to paste into the agent: "Read and follow the instructions in
@@ -92,6 +97,7 @@ connects. The CLI does the same:
 Exhibit.exe mcp --setup   # writes agent-setup.md, prints the line to paste
 Exhibit.exe mcp --check   # starts the server as a client would and reports the library
 Exhibit.exe mcp --bundle  # writes Exhibit.mcpb, the Claude Desktop extension, prints its path
+Exhibit.exe mcp --chatgpt # adds Exhibit to ChatGPT's and Codex's config.toml, prints its path
 ```
 
 `Exhibit.exe` is a windowed app: PowerShell neither waits for it nor shows its output, so run these

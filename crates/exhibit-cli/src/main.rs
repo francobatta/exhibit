@@ -32,16 +32,20 @@ enum Command {
     /// Serve the library to an outside agent over MCP, on stdin and stdout, until it goes
     Mcp {
         /// Start this exe as an MCP client would and say whether the server answers
-        #[arg(long, conflicts_with_all = ["setup", "bundle"])]
+        #[arg(long, conflicts_with_all = ["setup", "bundle", "chatgpt"])]
         check: bool,
         /// Write the instructions that set an AI agent up with this server for good, and print
         /// the line to give the agent (the window's "Copy setup prompt")
-        #[arg(long, conflicts_with = "bundle")]
+        #[arg(long, conflicts_with_all = ["bundle", "chatgpt"])]
         setup: bool,
         /// Write Exhibit's Claude Desktop extension (Exhibit.mcpb) and print its path; dropped
         /// into Claude's Settings > Extensions, it installs (the window's "Add to Claude")
-        #[arg(long)]
+        #[arg(long, conflicts_with = "chatgpt")]
         bundle: bool,
+        /// Add Exhibit to the ChatGPT desktop app and Codex, in their shared config.toml, and print
+        /// its path; they load it when they next start (the window's "Add to ChatGPT")
+        #[arg(long)]
+        chatgpt: bool,
     },
     #[command(subcommand)]
     Source(SourceCmd),
@@ -419,6 +423,7 @@ fn main() -> ExitCode {
         check,
         setup,
         bundle,
+        chatgpt,
     } = cli.command
     {
         let flag = if check {
@@ -427,6 +432,8 @@ fn main() -> ExitCode {
             Some("--setup")
         } else if bundle {
             Some("--bundle")
+        } else if chatgpt {
+            Some("--chatgpt")
         } else {
             None
         };

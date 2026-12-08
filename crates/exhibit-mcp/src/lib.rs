@@ -27,13 +27,16 @@ use serde_json::{Map, Value, json};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 pub mod bundle;
+pub mod codex;
 pub mod setup;
+pub mod wall;
 
 /// `mcp` and its flags, the same from the window's exe and the CLI. Bare, it serves the library
 /// on stdin and stdout until the client goes. `--check` starts this exe as a client would and
 /// reports whether the server answers. `--setup` writes the instructions that set an agent up
 /// into `data_dir` and prints the line that sends an agent to them. `--bundle` writes the Claude
-/// Desktop extension into `data_dir` and prints its path. Answers the exit code.
+/// Desktop extension into `data_dir` and prints its path. `--chatgpt` adds the server to the
+/// ChatGPT desktop app's and Codex's config.toml and prints its path. Answers the exit code.
 pub fn main(
     flag: Option<&str>,
     open: fn() -> CoreResult<Library>,
@@ -48,7 +51,7 @@ pub fn main(
                 1
             }
         },
-        Some("--check") | Some("--setup") | Some("--bundle") => {
+        Some("--check") | Some("--setup") | Some("--bundle") | Some("--chatgpt") => {
             let launch = match setup::Launch::current() {
                 Ok(l) => l,
                 Err(e) => {
@@ -56,6 +59,22 @@ pub fn main(
                     return 1;
                 }
             };
+            if flag == Some("--chatgpt") {
+                let Some(config) = codex::config_path() else {
+                    eprintln!("exhibit mcp: no home folder to find ChatGPT's settings in");
+                    return 1;
+                };
+                return match codex::add(&launch, &config) {
+                    Ok(()) => {
+                        println!("{}", config.display());
+                        0
+                    }
+                    Err(e) => {
+                        eprintln!("exhibit mcp: could not add Exhibit to ChatGPT: {e}");
+                        1
+                    }
+                };
+            }
             if flag == Some("--bundle") {
                 return match bundle::write_bundle(&launch, data_dir) {
                     Ok(path) => {
@@ -115,7 +134,8 @@ const INSTRUCTIONS: &str = "Exhibit is the owner's home-theatre gallery: their o
 Use these tools whenever they talk about their films or shows, what to watch, or Exhibit itself. \
 Call library_overview once at the start: it says what the library holds and gives their taste profile. \
 Recommend from their library unless they ask otherwise: two to four picks that can play now (available: true), mostly unwatched, \
-each with one line of why drawn from what the tools return (a director, a keyword, a link to something they loved). Keep it short; they may be reading from a sofa. \
+each with one line of why drawn from what the tools return (a director, a keyword, a link to something they loved). \
+Present picks with show_works, which hangs them as posters in the chat with your notes, then add a sentence or two; keep it short, they may be reading from a sofa. \
 Every id comes from these tools: never make one up. Keywords are TMDB's, in English, whatever language you speak. \
 play starts a work on their screen, through Exhibit's window when it is open: play only when they ask or agree. \
 Writes are limited to Exhibit's own state: watched and loved marks, the taste profile, exhibitions (shelves on their Home screen) and matches in Needs review. \
@@ -344,6 +364,26 @@ pub struct HangParams {
     /// Who curated it ("Claude"), shown as its curator.
     pub curator: Option<String>,
 }
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ShowWork {
+    /// A work's id, from search_library or another tool.
+    pub id: Id,
+    /// Why it is here, in one short line (at most 100 characters), in the owner's language: shown on its placard.
+    #[serde(default)]
+    pub note: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ShowParams {
+    /// A heading for the wall in a few words ("Tonight", "More like Heat"); leave out for "From your library".
+    pub title: Option<String>,
+    /// 1 to 12 works, best first.
+    pub works: Vec<ShowWork>,
+}
+
+/// The most works one wall shows in a chat.
+const MAX_SHOWN: usize = 12;
 
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
@@ -713,8 +753,9 @@ impl Exhibit {
 
     #[tool(
         title = "Hang an exhibition",
-        description = "Hang an exhibition on the owner's Home screen: a title, a wall text and 3 to 24 films or shows the owner has, each with a short note. Give an id to replace that exhibition. Six hang at most; a new one takes down the oldest.",
-        annotations(destructive_hint = false, open_world_hint = false)
+        description = "Hang an exhibition on the owner's Home screen: a title, a wall text and 3 to 24 films or shows the owner has, each with a short note. Give an id to replace that exhibition. Six hang at most; a new one takes down the oldest. The chat shows it as it hangs.",
+        annotations(destructive_hint = false, open_world_hint = false),
+        meta = wall::tool_meta()
     )]
     fn hang_exhibition(
         &self,
@@ -734,11 +775,62 @@ impl Exhibit {
                 .collect(),
             curator: p.curator,
         };
-        reply(
-            self.lib()
-                .save_exhibition(&e)
-                .map(|id| json!({ "id": id, "hung": true })),
-        )
+        let lib = self.lib();
+        let id = match lib.save_exhibition(&e) {
+            Ok(id) => id,
+            Err(e) => return reply(Err(e)),
+        };
+        // The chat's view of it; the agent already knows what it hung.
+        let works: Vec<Value> = e
+            .works
+            .iter()
+            .filter_map(|w| wall::work(&lib, w.id, &w.note).ok())
+            .collect();
+        Ok(wall::answer(
+            json!({ "id": id, "hung": true }),
+            json!({ "heading": e.title, "wall_text": e.wall_text, "curator": e.curator }),
+            works,
+        ))
+    }
+
+    #[tool(
+        title = "Show works on the wall",
+        description = "Show the owner works from their library as posters on a wall in the chat, each with a one-line note of why. Use it whenever you present picks or recommendations, then add a sentence or two; do not repeat every work in text. The owner can read each work's placard, press Play, or ask for more like it.",
+        annotations(read_only_hint = true, open_world_hint = false),
+        meta = wall::tool_meta()
+    )]
+    fn show_works(
+        &self,
+        Parameters(p): Parameters<ShowParams>,
+    ) -> Result<CallToolResult, McpError> {
+        if p.works.is_empty() || p.works.len() > MAX_SHOWN {
+            return Err(McpError::invalid_params(
+                format!("show 1 to {MAX_SHOWN} works, not {}", p.works.len()),
+                None,
+            ));
+        }
+        let lib = self.lib();
+        let works = match p
+            .works
+            .iter()
+            .map(|w| wall::work(&lib, w.id, w.note.trim()))
+            .collect::<CoreResult<Vec<Value>>>()
+        {
+            Ok(w) => w,
+            Err(e) => return reply(Err(e)),
+        };
+        let shown: Vec<String> = works
+            .iter()
+            .map(|w| match w["year"].as_i64() {
+                Some(y) => format!("{} ({y})", w["title"].as_str().unwrap_or("")),
+                None => w["title"].as_str().unwrap_or("").to_string(),
+            })
+            .collect();
+        Ok(wall::answer(
+            json!({ "shown": shown }),
+            json!({ "heading": p.title }),
+            works,
+        ))
     }
 
     #[tool(
@@ -990,9 +1082,35 @@ impl ServerHandler for Exhibit {
             ServerCapabilities::builder()
                 .enable_tools()
                 .enable_prompts()
+                .enable_resources()
                 .build(),
         )
         .with_server_info(server_info())
         .with_instructions(INSTRUCTIONS)
+    }
+
+    async fn list_resources(
+        &self,
+        _request: Option<rmcp::model::PaginatedRequestParams>,
+        _context: rmcp::service::RequestContext<rmcp::RoleServer>,
+    ) -> Result<rmcp::model::ListResourcesResult, McpError> {
+        Ok(rmcp::model::ListResourcesResult::with_all_items(vec![
+            wall::listing(),
+        ]))
+    }
+
+    /// The wall the chat shows works on (`wall::URI`), the only resource.
+    async fn read_resource(
+        &self,
+        request: rmcp::model::ReadResourceRequestParams,
+        _context: rmcp::service::RequestContext<rmcp::RoleServer>,
+    ) -> Result<rmcp::model::ReadResourceResponse, McpError> {
+        if request.uri != wall::URI {
+            return Err(McpError::resource_not_found(
+                format!("no resource {}", request.uri),
+                None,
+            ));
+        }
+        Ok(rmcp::model::ReadResourceResult::new(vec![wall::resource()]).into())
     }
 }

@@ -28,7 +28,10 @@ pub fn add_to_claude() -> ApiResult<ClaudeAdd> {
     let path = bundle::write_bundle(&setup::Launch::current()?, &exhibit_core::db::data_dir())?;
     let file = path.display().to_string();
     if let Some(claude) = claude_command()
-        && std::process::Command::new(claude).arg(&path).spawn().is_ok()
+        && std::process::Command::new(claude)
+            .arg(&path)
+            .spawn()
+            .is_ok()
     {
         return Ok(ClaudeAdd::Opened);
     }
@@ -71,6 +74,11 @@ fn handled(ext: &str, protocol: bool) -> bool {
 #[cfg(not(windows))]
 fn handled(_ext: &str, _protocol: bool) -> bool {
     false
+}
+
+/// Whether Claude Desktop is on this PC: its package's command, or its `claude://` links.
+pub(crate) fn installed() -> bool {
+    claude_command().is_some() || handled("claude", true)
 }
 
 /// The command Claude Desktop's Windows package puts on this PC, when it is installed.

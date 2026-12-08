@@ -17,7 +17,7 @@ pub const ICON_PNG: &[u8] = include_bytes!("../../exhibit-app/icons/128x128@2x.p
 
 /// Whether `launch` points at a library other than the owner's own (the dev library): then the
 /// extension gets a name of its own, so it sits beside the real one instead of replacing it.
-fn is_other_library(launch: &Launch) -> bool {
+pub(crate) fn is_other_library(launch: &Launch) -> bool {
     launch.env.iter().any(|(k, _)| k == "EXHIBIT_DATA_DIR")
 }
 
