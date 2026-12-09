@@ -135,9 +135,12 @@ pub fn set_spotlight(c: &Connection, s: &NewSpotlight) -> Result<()> {
     Ok(())
 }
 
+/// The spotlight's row: the work, headline, note, curator, until and when it was set.
+type StoredSpotlight = (Id, String, String, Option<String>, Option<i64>, i64);
+
 /// The work in the spotlight, unless none stands there or its time has passed.
 pub fn spotlight(c: &Connection, v: &dyn Volumes) -> Result<Option<Spotlight>> {
-    let row: Option<(Id, String, String, Option<String>, Option<i64>, i64)> = c
+    let row: Option<StoredSpotlight> = c
         .prepare_cached(
             "SELECT item_id, headline, note, curator, until, set_at FROM spotlight \
              WHERE id = 1 AND (until IS NULL OR until > ?1)",

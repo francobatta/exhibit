@@ -407,20 +407,6 @@ fn tools(lib: &Library, cmd: ToolsCmd) -> Result<Value> {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn read_secret_takes_one_trimmed_line() {
-        let key = read_secret(&b"  abc123 \r\nsecond line\n"[..]).unwrap();
-        assert_eq!(key, "abc123");
-        for empty in [&b""[..], b"\n", b"   \r\n"] {
-            assert!(matches!(read_secret(empty), Err(Error::Invalid(_))));
-        }
-    }
-}
-
 /// Unix seconds `amount` units of `unit` seconds from now.
 fn from_now(amount: f64, unit: f64) -> i64 {
     exhibit_core::clock::local_now().unix + (amount * unit).round() as i64
@@ -467,5 +453,19 @@ fn spotlight(lib: &Library, c: SpotlightCmd) -> Result<Value> {
             ok()
         }
         SpotlightCmd::Clear => to_json(json!({ "cleared": lib.clear_spotlight()? })),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read_secret_takes_one_trimmed_line() {
+        let key = read_secret(&b"  abc123 \r\nsecond line\n"[..]).unwrap();
+        assert_eq!(key, "abc123");
+        for empty in [&b""[..], b"\n", b"   \r\n"] {
+            assert!(matches!(read_secret(empty), Err(Error::Invalid(_))));
+        }
     }
 }
