@@ -17,6 +17,18 @@ pub enum ItemKind {
     Other,
 }
 
+impl ItemKind {
+    /// TMDB's word for a film or show in its paths, and Exhibit's in artwork and cache names:
+    /// "tv" for a show, else "movie".
+    pub(crate) fn tmdb_tag(self) -> &'static str {
+        if self == ItemKind::Show {
+            "tv"
+        } else {
+            "movie"
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum MatchState {

@@ -18,6 +18,7 @@ use crate::lang;
 use crate::model::{Id, ItemKind, Person};
 use crate::par;
 use crate::query;
+use crate::rows::enum_col;
 use crate::tmdb::{Filmography, Found, MetadataProvider, SearchHit, Texts};
 
 /// How many works an answer holds at most, and by default.
@@ -109,10 +110,10 @@ pub fn find(
         (None, Some(name)) if !name.is_empty() => {
             let found = search(c, p, dir, name, lang)?;
             let id = found.people.first().map(|h| h.tmdb_id).ok_or_else(|| {
-                Error::NotFound(Detail::coded(
-                    "find.no_person",
-                    format!("TMDB knows no one called {name}"),
-                ))
+                Error::NotFound(
+                    Detail::coded("find.no_person", format!("TMDB knows no one called {name}"))
+                        .with("name", name),
+                )
             })?;
             Some(id)
         }
@@ -143,13 +144,12 @@ pub fn find(
             .collect();
         hits = found.works.into_iter().map(|w| (w, Vec::new())).collect();
     } else if !q.works.is_empty() {
-        for r in q.works.iter().take(limit) {
-            match hit_of(c, p, dir, *r) {
-                Ok(h) => hits.push((h, Vec::new())),
-                Err(Error::NotFound(_)) => {}
-                Err(e) => return Err(e),
-            }
-        }
+        let refs = &q.works[..q.works.len().min(limit)];
+        hits = hits_of(c, p, dir, refs)?
+            .into_iter()
+            .flatten()
+            .map(|h| (h, Vec::new()))
+            .collect();
     }
     if let Some(kind) = q.kind {
         hits.retain(|(h, _)| h.kind == kind);
@@ -181,38 +181,25 @@ pub fn pointed_to(
          ORDER BY CASE WHEN ?1 IS NULL THEN -n ELSE mine END, n DESC, r.tmdb_id \
          LIMIT ?2"
     );
-    let rows: Vec<(ItemKind, i64, u32)> = c
+    let rows: Vec<(WorkRef, u32)> = c
         .prepare_cached(&sql)?
         .query_map(params![from, limit.clamp(1, MAX_LIMIT)], |r| {
-            let kind: String = r.get(0)?;
+            let kind = enum_col(r, 0)?;
             Ok((
-                if kind == "show" {
-                    ItemKind::Show
-                } else {
-                    ItemKind::Movie
+                WorkRef {
+                    kind,
+                    tmdb_id: r.get(1)?,
                 },
-                r.get(1)?,
                 r.get(2)?,
             ))
         })?
         .collect::<rusqlite::Result<_>>()?;
-    let refs: Vec<WorkRef> = rows
-        .iter()
-        .map(|&(kind, tmdb_id, _)| WorkRef { kind, tmdb_id })
-        .collect();
-    fetch_missing(c, p, dir, &refs)?;
-    let mut hits = Vec::new();
-    let mut counts = Vec::new();
-    for (r, &(_, _, n)) in refs.iter().zip(&rows) {
-        match hit_of(c, p, dir, *r) {
-            Ok(h) => {
-                hits.push((h, Vec::new()));
-                counts.push(n);
-            }
-            Err(Error::NotFound(_)) => {}
-            Err(e) => return Err(e),
-        }
-    }
+    let refs: Vec<WorkRef> = rows.iter().map(|&(r, _)| r).collect();
+    let (hits, counts): (Vec<_>, Vec<_>) = hits_of(c, p, dir, &refs)?
+        .into_iter()
+        .zip(rows)
+        .filter_map(|(h, (_, n))| Some(((h?, Vec::new()), n)))
+        .unzip();
     let mut works = found_works(c, p, dir, hits)?;
     for (w, n) in works.iter_mut().zip(counts) {
         w.pointed_from = Some(n);
@@ -223,31 +210,30 @@ pub fn pointed_to(
 /// Work `r` in full, in the owner's language where TMDB has it.
 pub fn work(c: &Connection, p: &dyn MetadataProvider, dir: &Path, r: WorkRef) -> Result<WorkView> {
     let lang = lang::language(c)?;
-    let (tag, mut view) = match r.kind {
+    let (
+        mut title,
+        year,
+        poster,
+        backdrop,
+        mut overview,
+        runtime_min,
+        mut genres,
+        people,
+        keywords,
+    ) = match r.kind {
         ItemKind::Movie => {
             let m = hold::movie_meta(c, p, dir, r.tmdb_id)?;
-            let hit = hit_from(r, &m.title, m.year, m.poster.clone());
-            let art = (m.poster, m.backdrop);
+            let rt = m.runtime_min;
             (
-                "movie",
-                (
-                    hit,
-                    art,
-                    m.overview,
-                    m.runtime_min,
-                    m.genres,
-                    m.people,
-                    m.keywords,
-                ),
+                m.title, m.year, m.poster, m.backdrop, m.overview, rt, m.genres, m.people,
+                m.keywords,
             )
         }
         ItemKind::Show => {
             let m = hold::show_meta(c, p, dir, r.tmdb_id)?;
-            let hit = hit_from(r, &m.title, m.year, m.poster.clone());
-            let art = (m.poster, m.backdrop);
             (
-                "tv",
-                (hit, art, m.overview, None, m.genres, m.people, m.keywords),
+                m.title, m.year, m.poster, m.backdrop, m.overview, None, m.genres, m.people,
+                m.keywords,
             )
         }
         _ => {
@@ -257,25 +243,23 @@ pub fn work(c: &Connection, p: &dyn MetadataProvider, dir: &Path, r: WorkRef) ->
             )));
         }
     };
+    let tag = r.kind.tmdb_tag();
     if lang != lang::BASE {
-        let t: Texts = cache::get(
-            c,
-            dir,
-            &format!("texts:{tag}:{}:{lang}", r.tmdb_id),
-            DETAILS_AGE,
-            || p.texts(r.kind, r.tmdb_id, lang),
-        )?;
+        let key = format!("texts:{tag}:{}:{lang}", r.tmdb_id);
+        let t: Texts = cache::get(c, dir, &key, DETAILS_AGE, || {
+            p.texts(r.kind, r.tmdb_id, lang)
+        })?;
         if !t.title.is_empty() {
-            view.0.title = t.title;
+            title = t.title;
         }
         if !t.overview.is_empty() {
-            view.2 = t.overview;
+            overview = t.overview;
         }
         if !t.genres.is_empty() {
-            view.4 = t.genres;
+            genres = t.genres;
         }
     }
-    let (hit, (poster, backdrop), overview, runtime_min, genres, people, keywords) = view;
+    let hit = hit_from(r, &title, year, poster.clone());
     let (large, backdrop) = identify::artwork(
         p,
         dir,
@@ -293,7 +277,7 @@ pub fn work(c: &Connection, p: &dyn MetadataProvider, dir: &Path, r: WorkRef) ->
     }
     let mut works = found_works(c, p, dir, vec![(hit, Vec::new())])?;
     let mut work = works.pop().ok_or_else(|| {
-        Error::NotFound(format!("TMDB has nothing for {} {}", tag, r.tmdb_id).into())
+        Error::NotFound(format!("TMDB has nothing for {tag} {}", r.tmdb_id).into())
     })?;
     work.poster = large.or(work.poster);
     Ok(WorkView {
@@ -347,6 +331,24 @@ fn hit_of(c: &Connection, p: &dyn MetadataProvider, dir: &Path, r: WorkRef) -> R
     }
 }
 
+/// Each of `refs` as a search hit, in order; `None` for one TMDB no longer has. What the cache
+/// lacks is fetched side by side first.
+fn hits_of(
+    c: &Connection,
+    p: &dyn MetadataProvider,
+    dir: &Path,
+    refs: &[WorkRef],
+) -> Result<Vec<Option<SearchHit>>> {
+    fetch_missing(c, p, dir, refs)?;
+    refs.iter()
+        .map(|&r| match hit_of(c, p, dir, r) {
+            Ok(h) => Ok(Some(h)),
+            Err(Error::NotFound(_)) => Ok(None),
+            Err(e) => Err(e),
+        })
+        .collect()
+}
+
 /// Fetches, side by side, the details of the works in `refs` the cache does not have fresh.
 fn fetch_missing(
     c: &Connection,
@@ -354,10 +356,7 @@ fn fetch_missing(
     dir: &Path,
     refs: &[WorkRef],
 ) -> Result<()> {
-    let key = |r: &WorkRef| match r.kind {
-        ItemKind::Show => format!("tv:{}", r.tmdb_id),
-        _ => format!("movie:{}", r.tmdb_id),
-    };
+    let key = |r: &WorkRef| hold::details_key(r.kind, r.tmdb_id);
     let mut missing = Vec::new();
     for r in refs {
         if cache::peek::<serde_json::Value>(c, &key(r), DETAILS_AGE)?.is_none() {
@@ -389,12 +388,7 @@ fn found_works(
 ) -> Result<Vec<FoundWork>> {
     let posters = par::map(&hits, POSTER_THREADS, |(h, _)| {
         let path = h.poster.as_deref()?;
-        let tag = if h.kind == ItemKind::Show {
-            "tv"
-        } else {
-            "movie"
-        };
-        let large = identify::poster_name(tag, h.tmdb_id, lang::BASE);
+        let large = identify::poster_name(h.kind.tmdb_tag(), h.tmdb_id, lang::BASE);
         let small = identify::small_poster(&large);
         identify::download(p, dir, path, POSTER_SMALL_SIZE, &small).ok()?;
         Some((large, small))
@@ -458,11 +452,7 @@ fn marks(c: &Connection, refs: &[WorkRef]) -> Result<HashMap<(ItemKind, i64), Ma
     let mut s = c.prepare_cached(&sql)?;
     let mut rows = s.query([json])?;
     while let Some(r) = rows.next()? {
-        let kind = if r.get::<_, String>(0)? == "show" {
-            ItemKind::Show
-        } else {
-            ItemKind::Movie
-        };
+        let kind: ItemKind = enum_col(r, 0)?;
         let m = Marks {
             id: r.get(2)?,
             in_library: r.get(3)?,

@@ -911,12 +911,7 @@ impl<'a> CandidatePosters<'a> {
         let Some(path) = path else {
             return Ok(None);
         };
-        let tag = if kind == ItemKind::Show {
-            "tv"
-        } else {
-            "movie"
-        };
-        let name = poster_name(tag, id, self.lang);
+        let name = poster_name(kind.tmdb_tag(), id, self.lang);
         let small = small_poster(&name);
         if self.unreachable && !self.cache_dir.join(&small).is_file() {
             return Ok(None);

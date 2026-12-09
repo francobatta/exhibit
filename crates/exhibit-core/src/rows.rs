@@ -140,7 +140,7 @@ pub(crate) fn enum_str<T: Serialize>(v: T) -> String {
     }
 }
 
-fn enum_col<T: DeserializeOwned>(r: &Row, i: usize) -> rusqlite::Result<T> {
+pub(crate) fn enum_col<T: DeserializeOwned>(r: &Row, i: usize) -> rusqlite::Result<T> {
     parse(i, Value::String(r.get(i)?))
 }
 

@@ -448,18 +448,26 @@ enum MatchKind {
     Show,
 }
 
+impl From<MatchKind> for ItemKind {
+    fn from(k: MatchKind) -> Self {
+        match k {
+            MatchKind::Movie => ItemKind::Movie,
+            MatchKind::Show => ItemKind::Show,
+        }
+    }
+}
+
 /// A TMDB work as `movie:603` or `show:1399`.
 fn work_ref(s: &str) -> Result<WorkRef, String> {
     let (kind, id) = s
         .split_once(':')
         .ok_or_else(|| format!("{s}: give movie:<tmdb id> or show:<tmdb id>"))?;
-    let kind = match kind {
-        "movie" => ItemKind::Movie,
-        "show" => ItemKind::Show,
-        k => return Err(format!("{k}: a work is a movie or a show")),
-    };
-    let tmdb_id = id.parse().map_err(|_| format!("{id}: not a TMDB id"))?;
-    Ok(WorkRef { kind, tmdb_id })
+    Ok(WorkRef {
+        kind: MatchKind::from_str(kind, false)
+            .map_err(|_| format!("{kind}: a work is a movie or a show"))?
+            .into(),
+        tmdb_id: id.parse().map_err(|_| format!("{id}: not a TMDB id"))?,
+    })
 }
 
 /// A work by Exhibit's id, or by TMDB's as `movie:603`.

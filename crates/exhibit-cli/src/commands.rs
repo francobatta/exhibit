@@ -21,8 +21,8 @@ use std::io::{BufRead, IsTerminal};
 use std::time::Duration;
 
 use crate::{
-    Command, ExhibitionCmd, KeyCmd, KindArg, MatchKind, OnOff, PeopleBy, ReviewCmd, SearchArgs,
-    ServiceCmd, ShelfArg, SourceCmd, SpotlightCmd, TasteCmd, ToolArg, ToolsCmd,
+    Command, ExhibitionCmd, KeyCmd, KindArg, OnOff, PeopleBy, ReviewCmd, SearchArgs, ServiceCmd,
+    ShelfArg, SourceCmd, SpotlightCmd, TasteCmd, ToolArg, ToolsCmd,
 };
 
 fn ok() -> Result<Value> {
@@ -123,10 +123,7 @@ pub fn run(lib: &Library, command: Command) -> Result<Value> {
             person,
             person_id,
             works,
-            kind: kind.map(|k| match k {
-                MatchKind::Movie => ItemKind::Movie,
-                MatchKind::Show => ItemKind::Show,
-            }),
+            kind: kind.map(ItemKind::from),
             limit,
         })?),
         Command::Beyond { from, limit } => to_json(lib.pointed_to(from, limit)?),
@@ -395,19 +392,10 @@ fn review(lib: &Library, cmd: ReviewCmd) -> Result<Value> {
             tmdb_id,
             kind,
         } => lib
-            .apply_match(item_id, tmdb_id, item_kind(kind))
+            .apply_match(item_id, tmdb_id, kind.into())
             .and_then(|_| ok()),
         ReviewCmd::Other { item_id } => lib.move_to_other(item_id).and_then(|_| ok()),
-        ReviewCmd::Search { text, kind, year } => {
-            to_json(lib.lookup(&text, item_kind(kind), year)?)
-        }
-    }
-}
-
-fn item_kind(kind: MatchKind) -> ItemKind {
-    match kind {
-        MatchKind::Movie => ItemKind::Movie,
-        MatchKind::Show => ItemKind::Show,
+        ReviewCmd::Search { text, kind, year } => to_json(lib.lookup(&text, kind.into(), year)?),
     }
 }
 

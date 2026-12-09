@@ -49,10 +49,14 @@ pub fn limit_mb(c: &Connection) -> Result<u32> {
 /// Sets the limit and lets go of what no longer fits.
 pub fn set_limit_mb(c: &Connection, dir: &Path, mb: u32) -> Result<()> {
     if !(MIN_LIMIT_MB..=MAX_LIMIT_MB).contains(&mb) {
-        return Err(Error::Invalid(Detail::coded(
-            "cache.limit",
-            format!("the cache's limit is {MIN_LIMIT_MB} to {MAX_LIMIT_MB} MB"),
-        )));
+        return Err(Error::Invalid(
+            Detail::coded(
+                "cache.limit",
+                format!("the cache's limit is {MIN_LIMIT_MB} to {MAX_LIMIT_MB} MB"),
+            )
+            .with("min", MIN_LIMIT_MB)
+            .with("max", MAX_LIMIT_MB),
+        ));
     }
     let value = (mb != DEFAULT_LIMIT_MB).then(|| mb.to_string());
     db::set_setting(c, LIMIT_KEY, value.as_deref())?;

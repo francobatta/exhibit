@@ -40,6 +40,11 @@ fn not_a_work(what: impl std::fmt::Display) -> Error {
     ))
 }
 
+/// The cache's key for TMDB's details of a film or show.
+pub(crate) fn details_key(kind: ItemKind, tmdb_id: i64) -> String {
+    format!("{}:{tmdb_id}", kind.tmdb_tag())
+}
+
 /// TMDB's details of a film, through the cache.
 pub(crate) fn movie_meta(
     c: &Connection,
@@ -47,9 +52,8 @@ pub(crate) fn movie_meta(
     dir: &Path,
     tmdb_id: i64,
 ) -> Result<MovieMeta> {
-    cache::get(c, dir, &format!("movie:{tmdb_id}"), DETAILS_AGE, || {
-        p.movie(tmdb_id)
-    })
+    let key = details_key(ItemKind::Movie, tmdb_id);
+    cache::get(c, dir, &key, DETAILS_AGE, || p.movie(tmdb_id))
 }
 
 /// TMDB's details of a show, through the cache.
@@ -59,9 +63,8 @@ pub(crate) fn show_meta(
     dir: &Path,
     tmdb_id: i64,
 ) -> Result<ShowMeta> {
-    cache::get(c, dir, &format!("tv:{tmdb_id}"), DETAILS_AGE, || {
-        p.show(tmdb_id)
-    })
+    let key = details_key(ItemKind::Show, tmdb_id);
+    cache::get(c, dir, &key, DETAILS_AGE, || p.show(tmdb_id))
 }
 
 /// The row of work `r`, made from TMDB's details when Exhibit has none. A new row holds nothing
@@ -119,9 +122,16 @@ pub fn resolve(c: &Connection, p: &dyn MetadataProvider, dir: &Path, t: Target) 
     }
 }
 
-/// Puts work `id` on the owner's watchlist or takes it off. Off stays the owner's choice only
-/// while a service's watchlist has the work, so the service cannot put it back; otherwise the
-/// choice is cleared, and a work the owner does not have may go.
+/// SQL: a service, switched on or not, has `fact` about the work `item`. Holding goes by every
+/// service, so switching one off and on again loses nothing.
+fn said(item: &str, fact: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM service_facts sf WHERE sf.kind = {item}.kind \
+         AND sf.tmdb_id = {item}.tmdb_id AND sf.fact = '{fact}')"
+    )
+}
+
+/// Puts work `id` on the owner's watchlist or takes it off, then `settle`s it.
 pub fn set_wanted(c: &Connection, dir: &Path, id: Id, on: bool) -> Result<()> {
     let kind: Option<String> = c
         .prepare_cached("SELECT kind FROM items WHERE id = ?1")?
@@ -136,18 +146,29 @@ pub fn set_wanted(c: &Connection, dir: &Path, id: Id, on: bool) -> Result<()> {
             ));
         }
     }
-    if on {
-        c.prepare_cached("UPDATE items SET want_choice = 1, want_at = ?2 WHERE id = ?1")?
-            .execute(params![id, db::now()])?;
-    } else {
-        c.prepare_cached(
-            "UPDATE items SET want_at = NULL, want_choice = CASE WHEN EXISTS \
-             (SELECT 1 FROM service_facts sf WHERE sf.kind = items.kind \
-              AND sf.tmdb_id = items.tmdb_id AND sf.fact = 'watchlisted') THEN 0 END \
-             WHERE id = ?1",
-        )?
-        .execute([id])?;
-    }
+    c.prepare_cached("UPDATE items SET want_choice = ?2, want_at = ?3 WHERE id = ?1")?
+        .execute(params![id, on, on.then(db::now)])?;
+    settle(c, dir, id)
+}
+
+/// After the owner takes a mark off work `id`: a "no" (off the watchlist, not watched, not loved)
+/// is kept only where a service says yes, so the service cannot put it back. Anywhere else it is
+/// the same as no choice, and is forgotten, so a work the owner does not have goes unless
+/// something else holds it.
+pub fn settle(c: &Connection, dir: &Path, id: Id) -> Result<()> {
+    let forget = |column: &str, fact: &str| {
+        format!(
+            "{column} = CASE WHEN {column} = 0 AND NOT {} THEN NULL ELSE {column} END",
+            said("items", fact)
+        )
+    };
+    c.prepare_cached(&format!(
+        "UPDATE items SET {}, {}, {} WHERE id = ?1",
+        forget("want_choice", "watchlisted"),
+        forget("watched_choice", "watch"),
+        forget("loved_choice", "like"),
+    ))?
+    .execute([id])?;
     prune(c, dir)?;
     Ok(())
 }
@@ -163,13 +184,13 @@ pub fn prune(c: &Connection, dir: &Path) -> Result<Vec<Id>> {
             "SELECT i.id FROM items i \
              WHERE i.kind IN ('movie', 'show') AND i.parent_id IS NULL AND NOT {in_library} \
              AND i.want_choice IS NULL AND i.watched_choice IS NULL AND i.loved_choice IS NULL \
-             AND NOT EXISTS (SELECT 1 FROM service_facts sf WHERE sf.kind = i.kind \
-                             AND sf.tmdb_id = i.tmdb_id AND sf.fact = 'watchlisted') \
+             AND NOT {listed} \
              AND NOT EXISTS (SELECT 1 FROM exhibition_works w WHERE w.item_id = i.id) \
              AND NOT EXISTS (SELECT 1 FROM spotlight s WHERE s.item_id = i.id) \
              AND NOT EXISTS (SELECT 1 FROM item_tree t JOIN play_log l ON l.item_id = t.id \
                              WHERE t.root_id = i.id)",
-            in_library = query::in_library("i.id")
+            in_library = query::in_library("i.id"),
+            listed = said("i", "watchlisted"),
         ))?
         .query_map([], |r| r.get(0))?
         .collect::<rusqlite::Result<_>>()?;
@@ -361,6 +382,32 @@ mod tests {
         // The exhibition comes down; its work goes.
         c.execute("DELETE FROM exhibitions", []).unwrap();
         assert_eq!(prune(&c, d.path()).unwrap(), vec![hung]);
+    }
+
+    #[test]
+    fn a_no_is_kept_only_where_a_service_says_yes() {
+        let (d, c) = setup();
+        let p = Tmdb::default();
+        let seen = row(&c, &p, d.path(), film(3)).unwrap();
+        query::set_watched(&c, seen, true).unwrap();
+        query::set_loved(&c, seen, true).unwrap();
+        query::set_watched(&c, seen, false).unwrap();
+        settle(&c, d.path(), seen).unwrap();
+        assert_eq!(rows(&c), 1, "still loved");
+        query::set_loved(&c, seen, false).unwrap();
+        settle(&c, d.path(), seen).unwrap();
+        assert_eq!(rows(&c), 0);
+
+        // A service that logged it keeps "not watched" an answer to it, and so the row, even
+        // switched off.
+        let logged = row(&c, &p, d.path(), film(4)).unwrap();
+        c.execute_batch(
+            "INSERT INTO service_facts(service, kind, tmdb_id, fact) VALUES ('svc', 'movie', 4, 'watch');",
+        )
+        .unwrap();
+        query::set_watched(&c, logged, false).unwrap();
+        settle(&c, d.path(), logged).unwrap();
+        assert_eq!(rows(&c), 1);
     }
 
     #[test]

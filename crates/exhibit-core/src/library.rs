@@ -575,12 +575,15 @@ impl Library {
         query::needs_review(&self.conn, &*self.volumes)
     }
 
+    /// Taking the mark off may let go of a work the owner does not have (`hold::settle`).
     pub fn set_watched(&self, id: Id, watched: bool) -> Result<()> {
-        query::set_watched(&self.conn, id, watched)
+        query::set_watched(&self.conn, id, watched)?;
+        hold::settle(&self.conn, &self.image_dir(), id)
     }
 
     pub fn set_loved(&self, id: Id, loved: bool) -> Result<()> {
-        query::set_loved(&self.conn, id, loved)
+        query::set_loved(&self.conn, id, loved)?;
+        hold::settle(&self.conn, &self.image_dir(), id)
     }
 
     pub fn history(&self, limit: u32) -> Result<Vec<HistoryEntry>> {
