@@ -63,6 +63,8 @@ pub struct ItemDetail {
     pub play: Option<PlayState>,
     pub children: Vec<ItemSummary>,
     pub available: bool,
+    /// The work has a file at or beneath it; false for one the owner does not have.
+    pub in_library: bool,
     /// For a show, the episode to play next; `None` for other kinds or when all are watched.
     pub next_episode: Option<ItemSummary>,
     pub activity: Activity,
@@ -180,13 +182,34 @@ pub(crate) fn online_sources(c: &Connection, v: &dyn Volumes) -> Result<Vec<Id>>
         .collect())
 }
 
+/// Which works a listing shows besides those in the library.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Admit {
+    /// Only the library.
+    Library,
+    /// Also the works on the watchlist the owner does not have.
+    Watchlist,
+    /// Every work Exhibit holds a row for, asked for by id (an exhibition's, a pick's).
+    Held,
+}
+
+impl Admit {
+    fn watchlist_if(wanted: bool) -> Admit {
+        if wanted {
+            Admit::Watchlist
+        } else {
+            Admit::Library
+        }
+    }
+}
+
 /// Runs the summary listing: one row per visible item with roll-ups for shows and seasons,
-/// narrowed by `wheres` (conditions on the alias `b`) and ordered by `order`. `wanted` also
-/// lists the watchlist films with no file.
+/// narrowed by `wheres` (conditions on the alias `b`) and ordered by `order`; `admit` says
+/// which works beyond the library it lists.
 fn list(
     c: &Connection,
     p: Params,
-    wanted: bool,
+    admit: Admit,
     wheres: &[String],
     order: &str,
     limit: u32,
@@ -199,20 +222,20 @@ fn list(
         let (limit_p, offset_p) = (p.bind(limit as i64), p.bind(offset as i64));
         let sql = format!(
             "{} ORDER BY {order} LIMIT {limit_p} OFFSET {offset_p}",
-            listing("b.id", wanted, wheres)
+            listing("b.id", admit, wheres)
         );
         c.prepare_cached(&sql)?
             .query_map(params_from_iter(p.0.iter()), |r| r.get(0))?
             .collect::<rusqlite::Result<_>>()?
     };
-    rows_by_ids(c, p, wanted, &ids)
+    rows_by_ids(c, p, admit, &ids)
 }
 
-/// The summaries of `ids` that the listing (`wanted` as for `list`) shows, in their order.
+/// The summaries of `ids` that the listing (`admit` as for `list`) shows, in their order.
 fn rows_by_ids(
     c: &Connection,
     mut p: Params,
-    wanted: bool,
+    admit: Admit,
     ids: &[Id],
 ) -> Result<Vec<ItemSummary>> {
     if ids.is_empty() {
@@ -222,7 +245,7 @@ fn rows_by_ids(
         "b.id IN (SELECT value FROM json_each({}))",
         p.bind(json_ids(ids))
     );
-    let sql = listing(SUMMARY_COLUMNS, wanted, &[cond]);
+    let sql = listing(SUMMARY_COLUMNS, admit, &[cond]);
     let mut by_id: HashMap<Id, ItemSummary> = c
         .prepare_cached(&sql)?
         .query_map(params_from_iter(p.0.iter()), summary_from_row)?
@@ -232,7 +255,7 @@ fn rows_by_ids(
 }
 
 /// The summary listing's SQL: `select` over the rows `b` that meet `wheres`.
-fn listing(select: &str, wanted: bool, wheres: &[String]) -> String {
+fn listing(select: &str, admit: Admit, wheres: &[String]) -> String {
     let container = "i.kind IN ('show', 'season')";
     // Episodes at or below the item that have a file, all of them and the watched ones.
     let has_file = "EXISTS (SELECT 1 FROM files ff WHERE ff.item_id = e.id)";
@@ -267,8 +290,8 @@ fn listing(select: &str, wanted: bool, wheres: &[String]) -> String {
                 LEFT JOIN item_texts st ON st.item_id = s.id AND st.lang = ?2 \
                 WHERE t.id = i.id AND t.root_id <> i.id AND s.kind = 'show') AS show_title, \
              {LOCAL_POSTER} AS poster, i.backdrop, i.runtime_min, {width} AS width, {height} AS height, {hdr} AS hdr, \
-             CASE WHEN {container} THEN {total} > 0 AND {seen} = {total} \
-                  ELSE {watched} END AS watched, \
+             CASE WHEN {container} THEN CASE {total} WHEN 0 THEN {watched} \
+                  ELSE {seen} = {total} END ELSE {watched} END AS watched, \
              CASE WHEN {container} THEN 1.0 * {seen} / nullif({total}, 0) \
                   ELSE CASE WHEN p.duration_s > 0 \
                        THEN min(1.0, p.position_s / p.duration_s) END END AS progress, \
@@ -277,7 +300,8 @@ fn listing(select: &str, wanted: bool, wheres: &[String]) -> String {
              nullif((SELECT max(q.last_played_at) FROM tree t JOIN play_state q ON q.item_id = t.id \
                 WHERE t.root_id = i.id), 0) AS played_at, \
              (SELECT f.rel_path FROM files f WHERE f.item_id = i.id ORDER BY f.id LIMIT 1) AS path, \
-             {in_library} AS in_library, i.tmdb_id, {my_rating} AS my_rating \
+             {in_library} AS in_library, i.tmdb_id, {my_rating} AS my_rating, \
+             i.want_choice, i.want_at \
            FROM items i \
            LEFT JOIN item_texts tx ON tx.item_id = i.id AND tx.lang = ?2 \
            LEFT JOIN play_state p ON p.item_id = i.id {admit}) b \
@@ -290,13 +314,13 @@ fn listing(select: &str, wanted: bool, wheres: &[String]) -> String {
         watched = watched_sql("i", "p"),
         loved = loved_sql("i"),
         my_rating = my_rating_sql("i"),
-        admit = if wanted {
-            format!(
-                "WHERE {IN_LIBRARY} OR (i.wanted = 1 AND {})",
+        admit = match admit {
+            Admit::Library => format!("WHERE {IN_LIBRARY}"),
+            Admit::Watchlist => format!(
+                "WHERE {IN_LIBRARY} OR {}",
                 on_watchlist_sql("i", &watched_sql("i", "p"))
-            )
-        } else {
-            format!("WHERE {IN_LIBRARY}")
+            ),
+            Admit::Held => String::new(),
         },
     )
 }
@@ -323,7 +347,17 @@ pub(crate) fn summaries_by_ids(
     online: &[Id],
     ids: &[Id],
 ) -> Result<Vec<ItemSummary>> {
-    rows_by_ids(c, Params::new(c, online)?, false, ids)
+    rows_by_ids(c, Params::new(c, online)?, Admit::Library, ids)
+}
+
+/// Summaries of the films and shows among `ids` whether the owner has them or not, in the order
+/// of `ids`: an exhibition's works, an agent's picks.
+pub(crate) fn held_summaries_by_ids(
+    c: &Connection,
+    online: &[Id],
+    ids: &[Id],
+) -> Result<Vec<ItemSummary>> {
+    rows_by_ids(c, Params::new(c, online)?, Admit::Held, ids)
 }
 
 /// Turns free text into an FTS5 query: every word becomes a quoted prefix term, so quotes,
@@ -391,7 +425,15 @@ pub fn search(c: &Connection, v: &dyn Volumes, q: &SearchQuery) -> Result<Vec<It
         by
     };
     let limit = q.limit.unwrap_or(DEFAULT_LIMIT).min(MAX_LIMIT);
-    list(c, p, wanted, &w, &order, limit, q.offset.unwrap_or(0))
+    list(
+        c,
+        p,
+        Admit::watchlist_if(wanted),
+        &w,
+        &order,
+        limit,
+        q.offset.unwrap_or(0),
+    )
 }
 
 /// Full details of one item, hidden or not. Children are the seasons of a show or the
@@ -426,21 +468,24 @@ fn item_with(c: &Connection, online: &[Id], id: Id, children: bool) -> Result<It
         .query_row([id], play_state_from_row)
         .optional()?;
     // Rooted at this item, so the cost does not grow with the library.
-    let available = c
+    let (available, in_library) = c
         .prepare_cached(
             "WITH RECURSIVE d(id) AS (SELECT ?2 UNION ALL \
                  SELECT i.id FROM items i JOIN d ON i.parent_id = d.id) \
-             SELECT coalesce(max(f.source_id IN (SELECT value FROM json_each(?1))), 0) \
+             SELECT coalesce(max(f.source_id IN (SELECT value FROM json_each(?1))), 0), \
+               count(f.id) > 0 \
              FROM d JOIN files f ON f.item_id = d.id",
         )?
-        .query_row(params![json_ids(online), id], |r| r.get(0))?;
+        .query_row(params![json_ids(online), id], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })?;
     let children = if children {
         let mut p = Params::new(c, online)?;
         let cond = format!("b.parent_id = {}", p.bind(id));
         list(
             c,
             p,
-            false,
+            Admit::Library,
             &[cond],
             "b.season IS NULL, b.season, b.episode IS NULL, b.episode, b.title COLLATE NOCASE, b.id",
             u32::MAX,
@@ -473,6 +518,7 @@ fn item_with(c: &Connection, online: &[Id], id: Id, children: bool) -> Result<It
         play,
         children,
         available,
+        in_library,
         next_episode,
         activity,
         reception,
@@ -522,7 +568,7 @@ pub fn shelf(c: &Connection, v: &dyn Volumes, s: Shelf, limit: u32) -> Result<Ve
     list(
         c,
         Params::new(c, &online)?,
-        wanted,
+        Admit::watchlist_if(wanted),
         &wheres,
         &order,
         limit,
@@ -672,7 +718,7 @@ pub fn set_watched(c: &Connection, id: Id, watched: bool) -> Result<()> {
         .ok_or_else(|| {
             Error::NotFound(Detail::coded("item.not_found", format!("item {id}")).with("id", id))
         })?;
-    let targets: Vec<Id> = if kind == "show" || kind == "season" {
+    let mut targets: Vec<Id> = if kind == "show" || kind == "season" {
         c.prepare_cached(
             "WITH RECURSIVE d(id) AS (SELECT ?1 UNION ALL \
                  SELECT i.id FROM items i JOIN d ON i.parent_id = d.id) \
@@ -683,6 +729,10 @@ pub fn set_watched(c: &Connection, id: Id, watched: bool) -> Result<()> {
     } else {
         vec![id]
     };
+    // A show the owner does not have has no episodes: the choice is the show's own.
+    if targets.is_empty() {
+        targets.push(id);
+    }
     let tx = db::write_tx(c)?;
     for t in targets {
         tx.prepare_cached("UPDATE items SET watched_choice = ?2 WHERE id = ?1")?
@@ -1803,7 +1853,7 @@ mod tests {
         fn wanted(&self, title: &str, tmdb_id: i64) -> Id {
             let id = self.add(ItemKind::Movie, title, None);
             self.exec(&format!(
-                "UPDATE items SET tmdb_id = {tmdb_id}, wanted = 1 WHERE id = {id}"
+                "UPDATE items SET tmdb_id = {tmdb_id} WHERE id = {id}"
             ));
             id
         }
@@ -2286,8 +2336,8 @@ mod tests {
         for i in 0..200 {
             let tmdb = 50_000 + i;
             tx.execute(
-                "INSERT INTO items(kind, title, tmdb_id, match_state, added_at, wanted) \
-                 VALUES ('movie', ?1, ?2, 'matched', 0, 1)",
+                "INSERT INTO items(kind, title, tmdb_id, match_state, added_at) \
+                 VALUES ('movie', ?1, ?2, 'matched', 0)",
                 params![format!("Wanted {i}"), tmdb],
             )
             .unwrap();

@@ -191,12 +191,13 @@ fn due(c: &Connection, service: &str, scores: bool, now: i64) -> Result<Vec<Tmdb
          LEFT JOIN service_lookups l ON l.service = ?1 AND l.kind = i.kind AND l.tmdb_id = i.tmdb_id \
          LEFT JOIN play_state p ON p.item_id = i.id \
          WHERE i.tmdb_id IS NOT NULL AND i.kind IN {kinds} \
-           AND (i.kind = 'show' OR i.wanted = 1 OR EXISTS (SELECT 1 FROM files f WHERE f.item_id = i.id)) \
+           AND (i.kind = 'show' OR {wanted} OR EXISTS (SELECT 1 FROM files f WHERE f.item_id = i.id)) \
            AND (l.fetched_at IS NULL OR l.fetched_at <= ?2 - \
                 CASE WHEN coalesce(i.year, 0) >= ?3 - 1 THEN ?4 ELSE ?5 END) \
          GROUP BY i.kind, i.tmdb_id \
          ORDER BY max(l.fetched_at IS NOT NULL), max(i.year) IS NULL, max(i.year) DESC, \
-                  max(coalesce(p.last_played_at, 0)) DESC, i.tmdb_id"
+                  max(coalesce(p.last_played_at, 0)) DESC, i.tmdb_id",
+        wanted = crate::activity::wanted_sql("i"),
     );
     let mut s = c.prepare_cached(&sql)?;
     let rows = s.query_map(params![service, now, this_year, recent, old], |r| {
@@ -529,7 +530,7 @@ mod tests {
         fn film(&self, tmdb_id: i64, year: i32, file: bool, wanted: bool) {
             self.c
                 .execute(
-                    "INSERT INTO items(kind, title, year, tmdb_id, wanted) \
+                    "INSERT INTO items(kind, title, year, tmdb_id, want_choice) \
                      VALUES ('movie', 'F', ?1, ?2, ?3)",
                     params![year, tmdb_id, wanted],
                 )

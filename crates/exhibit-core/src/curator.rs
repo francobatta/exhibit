@@ -220,7 +220,7 @@ pub fn picks(c: &Connection, v: &dyn Volumes, limit: u32) -> Result<Vec<Pick>> {
         .collect::<rusqlite::Result<_>>()?;
     let online = online_sources(c, v)?;
     let ids: Vec<Id> = rows.iter().map(|r| r.0).collect();
-    let by_id: HashMap<Id, ItemSummary> = query::summaries_by_ids(c, &online, &ids)?
+    let by_id: HashMap<Id, ItemSummary> = query::held_summaries_by_ids(c, &online, &ids)?
         .into_iter()
         .map(|s| (s.id, s))
         .collect();
@@ -270,7 +270,7 @@ mod tests {
             .unwrap();
             films.push(id);
         }
-        c.execute("INSERT INTO items(kind, title, match_state, added_at, wanted) VALUES ('movie', 'Not owned', 'matched', 0, 1)", []).unwrap();
+        c.execute("INSERT INTO items(kind, title, match_state, added_at, want_choice) VALUES ('movie', 'Not owned', 'matched', 0, 1)", []).unwrap();
         let wanted = c.last_insert_rowid();
         Env {
             _data: data,
