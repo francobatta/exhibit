@@ -1,14 +1,17 @@
 // Ask: an overlay over any screen, opened by Y, `/`, Ctrl+K or the top bar's field, closed by B
 // back to exactly where focus was. In this stage it is plain search: one large field and, as the
-// owner types (after a 200 ms pause), the library's matches as a shelf per kind, with the films on
-// the owner's watchlist they do not have after the ones they have, unlit as on the wall. A on a result
+// owner types (after a 200 ms pause), the library's matches as a shelf per kind, with the works on
+// the owner's watchlist they do not have after the ones they have, unlit as on the wall. Below
+// them, once TMDB answers, the films and shows it knows by that name that are not in the library,
+// unlit too: A opens a work's room, where the ribbon puts it on the watchlist. Without a TMDB key
+// that band is not there; with TMDB out of reach one quiet line says so. A on a library result
 // runs its main action, X opens its menu. With nothing typed, the last six searches are offered.
-// Stage 4 swaps only `useAsk`'s source for the agent.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BackButton } from "@/components/BackButton";
 import { Lamp } from "@/components/Lamp";
 import { itemKey, Shelf } from "@/components/Shelf";
+import { looseWork } from "@/components/Work";
 import { ErrorState } from "@/components/states";
 import { TextField } from "@/components/TextField";
 import { dialogBackdrop } from "@/components/ui/dialog";
@@ -16,12 +19,12 @@ import { focusItem, useFocusState } from "@/focus/bridge";
 import { FocusGroup, FocusScope, useFocusItem } from "@/focus/react";
 import { useT } from "@/i18n";
 import { mainHint, runMain, useActionContext } from "@/lib/actions";
-import { plain, type ItemSummary } from "@/lib/api";
+import { isApiError, plain, type FoundWork, type ItemSummary } from "@/lib/api";
 import { revealRow } from "@/lib/motion";
-import { useAsk, type AskResult } from "@/lib/queries";
+import { useAsk, useFind, useStatus, type AskResult } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { openSettings } from "@/nav/Screens";
-import { closeAsk, leaveAsk, useAskOverlay } from "@/nav/stack";
+import { closeAsk, leaveAsk, useAskOverlay, useNav } from "@/nav/stack";
 
 const FIELD = "ask:field";
 /** How long typing pauses before the library is searched, in ms. */
@@ -94,6 +97,8 @@ export function Ask({ open, onClosed }: { open: boolean; onClosed?: () => void }
   const [text, setText] = useState(() => useAskOverlay.getState().seed);
   const [query, flush] = useDebounced(text.trim(), DEBOUNCE);
   const results = useAsk(query);
+  const tmdb = useStatus().data?.tmdb_key ?? false;
+  const found = useFind(query, tmdb);
   const [recent] = useState(recentSearches);
 
   // Enter keeps the search and goes to its first result, once the results are those of the text
@@ -170,33 +175,83 @@ export function Ask({ open, onClosed }: { open: boolean; onClosed?: () => void }
             hint={t("ask.searchFailed")}
           />
         ) : results.data === undefined ? null : (
-          <Results result={results.data} text={query} onChosen={() => rememberSearch(query)} onReveal={reveal} />
+          <Results
+            result={results.data}
+            beyond={found.data?.works}
+            offline={isApiError(found.error) && found.error.kind === "provider"}
+            waiting={tmdb && found.isFetching && found.data === undefined}
+            text={query}
+            onChosen={() => rememberSearch(query)}
+            onReveal={reveal}
+          />
         )}
       </div>
     </FocusScope>
   );
 }
 
+const BEYOND = "ask-beyond";
+
+/** A work found on TMDB hung as a work, unlit as one the owner does not have. */
+const foundWork = (w: FoundWork, index: number): ItemSummary =>
+  looseWork(index, { kind: w.kind, title: w.title, year: w.year, poster: w.poster, watched: w.watched, available: false, in_library: false });
+
 function Results({
   result,
+  beyond,
+  offline,
+  waiting,
   text,
   onChosen,
   onReveal,
 }: {
   result: AskResult;
+  /** What TMDB found; undefined until it answers, or with no key. */
+  beyond: FoundWork[] | undefined;
+  /** TMDB could not be reached. */
+  offline: boolean;
+  /** TMDB has not answered yet, the first time. */
+  waiting: boolean;
   text: string;
   onChosen: () => void;
   onReveal: (el: HTMLElement) => void;
 }) {
   const t = useT();
   const ctx = useActionContext();
-  if (result.groups.length === 0) {
+  // What the library band already shows (a work kept on the watchlist) is not shown twice.
+  const shown = new Set(result.groups.flatMap((g) => g.items.map((i) => `${i.kind}:${i.id}`)));
+  const others = (beyond ?? []).filter((w) => !w.in_library && (w.id === null || !shown.has(`${w.kind}:${w.id}`)));
+  const visit = (w: FoundWork) => {
+    onChosen();
+    leaveAsk(() => useNav.getState().push(w.id === null ? { screen: "work", kind: w.kind, tmdb_id: w.tmdb_id } : { screen: "details", id: w.id }));
+  };
+  const band =
+    others.length > 0 ? (
+      <Shelf
+        id={BEYOND}
+        title={t("ask.beyond")}
+        items={others.map(foundWork)}
+        light="ask-light"
+        menu={false}
+        // Many works share a title: the year tells them apart.
+        caption={(w) => (w.year === null ? "" : String(w.year))}
+        onReveal={onReveal}
+        onOpen={(w) => visit(others[w.id]!)}
+        hintOf={() => t("actions.details")}
+      />
+    ) : offline ? (
+      <p className="px-edge font-reading text-body leading-reading text-label-faint">{t("ask.beyondOffline")}</p>
+    ) : null;
+  if (result.groups.length === 0 && others.length === 0) {
+    // Nothing in the library: TMDB may still find something, so "nothing matches" waits for it.
+    if (waiting) return null;
     return (
       <div className="px-edge">
         <h2 className="font-display text-heading font-title tracking-title text-label">{t("ask.noMatches", { text })}</h2>
         <p className="mt-4 font-reading text-lead leading-reading text-label-dim">
           {t("ask.noMatchesBody")}
         </p>
+        {offline && <p className="mt-4 font-reading text-body leading-reading text-label-faint">{t("ask.beyondOffline")}</p>}
       </div>
     );
   }
@@ -219,6 +274,7 @@ function Results({
           hintOf={mainHint}
         />
       ))}
+      {band}
     </div>
   );
 }

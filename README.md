@@ -71,8 +71,8 @@ Exhibit serves its library to an outside agent (Claude Desktop, Claude Code, any
 stdio: `exhibit mcp` from the CLI, or `Exhibit.exe mcp` from an installed build, which opens no
 window. The tools read the library (overview, search by keyword and person, one work in full,
 similar works, shelves, history), and write only Exhibit's own state: watched and loved, the taste
-profile, exhibitions (curated shelves on Home), matches in review, and play. Three prompts start
-the common jobs: `curate_exhibition`, `recommend`, `update_taste_profile`. An open window picks
+profile, exhibitions (curated shelves on Home), matches in review, and play. Seven prompts start
+the common jobs: `set_up_home`, `recommend`, `curate_exhibition`, `double_feature`, `retrospective`, `blind_spots`, `update_taste_profile`. Exhibit recommends nothing itself: the agent sets Home's spotlight and exhibitions. An open window picks
 up what an agent writes within a second.
 
 **Claude Desktop** takes one press: first run's last step, or Settings > AI agents, has "Add to

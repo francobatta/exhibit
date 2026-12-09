@@ -322,7 +322,7 @@ pub fn facets(c: &Connection, v: &dyn Volumes, kind: Option<ItemKind>) -> Result
          act(in_lib, rated, reviewed, logged, watchlist) AS (SELECT lib.item_id IS NOT NULL, \
            {rated}, {reviewed}, {logged}, {watchlist} FROM items b \
            LEFT JOIN lib ON lib.item_id = b.id LEFT JOIN play_state p ON p.item_id = b.id \
-           WHERE {kinds} AND (lib.item_id IS NOT NULL OR b.wanted = 1)) \
+           WHERE {kinds} AND (lib.item_id IS NOT NULL OR {watchlist})) \
          SELECT 'genres', g.value, count(DISTINCT i.id) FROM roots r JOIN items i ON i.id = r.id \
            LEFT JOIN item_texts tx ON tx.item_id = i.id AND tx.lang = ?2, json_each({LOCAL_GENRES}) g \
            GROUP BY 2 \

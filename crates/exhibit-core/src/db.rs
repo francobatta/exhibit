@@ -15,6 +15,8 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/008_keywords_related.sql"),
     include_str!("migrations/009_exhibitions.sql"),
     include_str!("migrations/010_item_tree.sql"),
+    include_str!("migrations/011_curator.sql"),
+    include_str!("migrations/012_beyond_library.sql"),
 ];
 
 /// Data directory: `EXHIBIT_DATA_DIR` if set, else `%APPDATA%\exhibit`.
@@ -241,14 +243,14 @@ mod tests {
         }
         let c = open(d.path()).unwrap();
         let mut s = c
-            .prepare("SELECT loved_choice, wanted FROM items ORDER BY id")
+            .prepare("SELECT loved_choice FROM items ORDER BY id")
             .unwrap();
-        let rows: Vec<(Option<i64>, i64)> = s
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        let rows: Vec<Option<i64>> = s
+            .query_map([], |r| r.get(0))
             .unwrap()
             .map(|r| r.unwrap())
             .collect();
-        assert_eq!(rows, [(Some(1), 0), (None, 0)]);
+        assert_eq!(rows, [Some(1), None]);
         assert!(c.prepare("SELECT loved FROM items").is_err());
     }
 

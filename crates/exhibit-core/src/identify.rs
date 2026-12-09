@@ -599,7 +599,7 @@ pub(crate) fn sort_candidates(scored: &mut [Candidate]) {
 
 /// Makes `item_id` the movie `m`; when another movie item already has that TMDB id, moves
 /// the files there instead (a second version) and deletes `item_id`. Without an `item_id` the
-/// movie gets a new `wanted` row with no files, unless it has a row already. Returns its row.
+/// movie gets a row with no files, unless it has a row already (see `hold`). Returns its row.
 pub(crate) fn save_movie(
     c: &Connection,
     p: &dyn MetadataProvider,
@@ -640,8 +640,7 @@ pub(crate) fn save_movie(
             };
             let Some(item_id) = item_id else {
                 let id = insert_item(&tx, &fill, how, db::now())?;
-                tx.prepare_cached("UPDATE items SET wanted = 1 WHERE id = ?1")?
-                    .execute([id])?;
+                similar::store(&tx, id, &m.keywords, &m.related)?;
                 tx.commit()?;
                 return Ok(id);
             };
@@ -677,10 +676,23 @@ pub(crate) fn find_item(c: &Connection, kind: ItemKind, tmdb_id: i64) -> Result<
 
 /// Moves every file of `from` to `into` and deletes `from`, keeping what the owner did with
 /// it: play history moves over, the newer resume state wins and the owner's watched and loved
-/// choices fill in where `into` has none. `into` now has a file, so it is no longer wanted;
-/// a wanted row takes the file's arrival as the time it was added.
+/// choices fill in where `into` has none. A row that had no file (a work the owner did not
+/// have) takes the file's arrival as the time it was added.
 pub(crate) fn absorb(c: &Connection, from: Id, into: Id) -> Result<()> {
     if from != into {
+        let arrived: bool = c
+            .prepare_cached(&format!(
+                "SELECT NOT {} FROM items i WHERE i.id = ?1",
+                crate::query::in_library("i.id")
+            ))?
+            .query_row([into], |r| r.get(0))?;
+        if arrived {
+            c.prepare_cached(
+                "UPDATE items SET added_at = (SELECT added_at FROM items WHERE id = ?1) \
+                 WHERE id = ?2",
+            )?
+            .execute([from, into])?;
+        }
         for sql in [
             "UPDATE files SET item_id=?2 WHERE item_id=?1",
             "UPDATE play_log SET item_id=?2 WHERE item_id=?1",
@@ -691,9 +703,7 @@ pub(crate) fn absorb(c: &Connection, from: Id, into: Id) -> Result<()> {
              duration_s=excluded.duration_s, watched=excluded.watched, \
              last_played_at=excluded.last_played_at \
              WHERE excluded.last_played_at > play_state.last_played_at",
-            "UPDATE items SET wanted = 0, \
-             added_at = CASE WHEN wanted = 1 \
-                 THEN (SELECT added_at FROM items WHERE id=?1) ELSE added_at END, \
+            "UPDATE items SET \
              watched_choice = coalesce(watched_choice, \
                  (SELECT watched_choice FROM items WHERE id=?1)), \
              loved_choice = coalesce(loved_choice, (SELECT loved_choice FROM items WHERE id=?1)) \
@@ -901,12 +911,7 @@ impl<'a> CandidatePosters<'a> {
         let Some(path) = path else {
             return Ok(None);
         };
-        let tag = if kind == ItemKind::Show {
-            "tv"
-        } else {
-            "movie"
-        };
-        let name = poster_name(tag, id, self.lang);
+        let name = poster_name(kind.tmdb_tag(), id, self.lang);
         let small = small_poster(&name);
         if self.unreachable && !self.cache_dir.join(&small).is_file() {
             return Ok(None);
@@ -2702,20 +2707,20 @@ mod tests {
         let from = file_item(&e, rel).id;
         e.c.execute_batch(&format!(
             "UPDATE items SET watched_choice = 0, loved_choice = 1 WHERE id = {from};
-             INSERT INTO items(kind, title, tmdb_id, match_state, watched_choice, wanted) \
+             INSERT INTO items(kind, title, tmdb_id, match_state, watched_choice, want_choice) \
              VALUES ('movie', 'The Matrix', 603, 'matched', 1, 1);"
         ))
         .unwrap();
         let into = e.c.last_insert_rowid();
         absorb(&e.c, from, into).unwrap();
-        let got: (Option<i64>, Option<i64>, i64) =
+        let got: (Option<i64>, Option<i64>, Option<i64>) =
             e.c.query_row(
-                "SELECT watched_choice, loved_choice, wanted FROM items WHERE id = ?1",
+                "SELECT watched_choice, loved_choice, want_choice FROM items WHERE id = ?1",
                 [into],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .unwrap();
-        assert_eq!(got, (Some(1), Some(1), 0));
+        assert_eq!(got, (Some(1), Some(1), Some(1)));
         assert_eq!(file_item(&e, rel).id, into);
     }
 

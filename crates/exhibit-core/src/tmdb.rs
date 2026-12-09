@@ -5,6 +5,7 @@ use crate::error::{Detail, Error, Result};
 use crate::lang;
 use crate::model::{ItemKind, Person};
 use crate::nfo::ExternalId;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::time::Duration;
 
@@ -14,7 +15,7 @@ const MAX_CAST: usize = 8;
 /// What each work's details bring with them, in one request.
 const DETAILS: &str = "credits,keywords,recommendations";
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SearchHit {
     pub tmdb_id: i64,
     pub kind: ItemKind,
@@ -25,10 +26,42 @@ pub struct SearchHit {
     /// TMDB's poster path, for `image()`.
     pub poster: Option<String>,
     /// Its title in each language that found it, when it was searched in several.
+    #[serde(skip)]
     pub titles: Vec<(&'static str, String)>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+/// A person a search found.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PersonHit {
+    pub tmdb_id: i64,
+    pub name: String,
+    /// What they are known for: "Acting", "Directing", "Writing".
+    pub known_for: String,
+    pub popularity: f32,
+}
+
+/// What one search found: films and shows, best first, and people.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Found {
+    pub works: Vec<SearchHit>,
+    pub people: Vec<PersonHit>,
+}
+
+/// One of a person's films or shows, with what they did on it ("Director", "as Billy").
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Credit {
+    pub work: SearchHit,
+    pub roles: Vec<String>,
+}
+
+/// A person and their films and shows, the most popular first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Filmography {
+    pub person: PersonHit,
+    pub credits: Vec<Credit>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct MovieMeta {
     pub tmdb_id: i64,
     pub title: String,
@@ -45,7 +78,7 @@ pub struct MovieMeta {
     pub related: Vec<i64>,
 }
 
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ShowMeta {
     pub tmdb_id: i64,
     pub title: String,
@@ -93,10 +126,20 @@ pub trait MetadataProvider: Sync {
     fn texts(&self, kind: ItemKind, tmdb_id: i64, lang: &str) -> Result<Texts>;
     /// A season's episode titles and overviews in `lang`, and its poster in that language.
     fn season_texts(&self, show_id: i64, season: i32, lang: &str) -> Result<SeasonTexts>;
+    /// Films, shows and people for free text, in `lang`. Only TMDB itself searches like this.
+    fn search_all(&self, _text: &str, _lang: &str) -> Result<Found> {
+        Ok(Found::default())
+    }
+    /// TMDB person `person_id` and their films and shows, in `lang`.
+    fn filmography(&self, person_id: i64, _lang: &str) -> Result<Filmography> {
+        Err(Error::NotFound(
+            format!("TMDB has no person {person_id}").into(),
+        ))
+    }
 }
 
 /// A work's text in one language. Empty strings are gaps TMDB has not translated.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Texts {
     pub title: String,
     pub overview: String,
@@ -511,6 +554,37 @@ impl<H: Http + Sync> MetadataProvider for Tmdb<H> {
             episodes,
         })
     }
+    fn search_all(&self, text: &str, lang: &str) -> Result<Found> {
+        let v = self.json("/search/multi", &[("query", text), ("language", lang)])?;
+        let mut found = Found::default();
+        for r in arr(&v["results"]) {
+            if r["adult"].as_bool() == Some(true) {
+                continue;
+            }
+            match media_kind(r) {
+                Some(kind) => found.works.extend(hit(r, kind)),
+                None if r["media_type"] == "person" => found.people.extend(person_hit(r)),
+                None => {}
+            }
+        }
+        Ok(found)
+    }
+
+    fn filmography(&self, person_id: i64, lang: &str) -> Result<Filmography> {
+        let v = self.json(
+            &format!("/person/{person_id}"),
+            &[
+                ("append_to_response", "combined_credits"),
+                ("language", lang),
+            ],
+        )?;
+        let person = person_hit(&v)
+            .ok_or_else(|| Error::NotFound(format!("TMDB has no person {person_id}").into()))?;
+        Ok(Filmography {
+            person,
+            credits: credits(&v),
+        })
+    }
 }
 
 /// The query for details in `lang` with the posters tagged with its language alone: TMDB
@@ -632,25 +706,139 @@ fn people(creators: Vec<String>, v: &Value) -> Vec<Person> {
 }
 
 fn hits(results: &Value, kind: ItemKind) -> Vec<SearchHit> {
+    arr(results).iter().filter_map(|r| hit(r, kind)).collect()
+}
+
+fn hit(r: &Value, kind: ItemKind) -> Option<SearchHit> {
     let (title, orig, date) = match kind {
         ItemKind::Show => ("name", "original_name", "first_air_date"),
         _ => ("title", "original_title", "release_date"),
     };
-    arr(results)
+    Some(SearchHit {
+        tmdb_id: r["id"].as_i64()?,
+        kind,
+        title: text(&r[title]),
+        original_title: text(&r[orig]),
+        year: year_of(&r[date]),
+        popularity: r["popularity"].as_f64().unwrap_or(0.0) as f32,
+        poster: opt_text(&r["poster_path"]),
+        titles: Vec::new(),
+    })
+}
+
+fn person_hit(r: &Value) -> Option<PersonHit> {
+    Some(PersonHit {
+        tmdb_id: r["id"].as_i64()?,
+        name: opt_text(&r["name"])?,
+        known_for: text(&r["known_for_department"]),
+        popularity: r["popularity"].as_f64().unwrap_or(0.0) as f32,
+    })
+}
+
+/// The kind of a result of a search over everything, or of a credit; `None` for a person.
+fn media_kind(r: &Value) -> Option<ItemKind> {
+    match r["media_type"].as_str()? {
+        "movie" => Some(ItemKind::Movie),
+        "tv" => Some(ItemKind::Show),
+        _ => None,
+    }
+}
+
+/// TMDB's genres of talk shows, news and reality TV: a guest spot there is not part of anyone's
+/// work.
+const APPEARANCES: [i64; 3] = [10767, 10763, 10764];
+
+/// The crew jobs a filmography lists.
+const CREDITED_JOBS: [&str; 8] = [
+    "Director",
+    "Screenplay",
+    "Writer",
+    "Novel",
+    "Director of Photography",
+    "Original Music Composer",
+    "Editor",
+    "Creator",
+];
+
+/// The fewest episodes a role on a show takes to be part of someone's work, not a guest spot.
+const MIN_EPISODES: u64 = 3;
+
+/// A person's films and shows from `combined_credits`, each once with every role, the most
+/// voted on first (a steadier measure of standing than TMDB's popularity, which follows what is
+/// trending), what they directed or created counting double. Guest spots, playing themselves
+/// and adult titles are left out.
+fn credits(v: &Value) -> Vec<Credit> {
+    let mut out: Vec<(Credit, f64)> = Vec::new();
+    let cast = arr(&v["combined_credits"]["cast"])
         .iter()
-        .filter_map(|r| {
-            Some(SearchHit {
-                tmdb_id: r["id"].as_i64()?,
-                kind,
-                title: text(&r[title]),
-                original_title: text(&r[orig]),
-                year: year_of(&r[date]),
-                popularity: r["popularity"].as_f64().unwrap_or(0.0) as f32,
-                poster: opt_text(&r["poster_path"]),
-                titles: Vec::new(),
-            })
-        })
-        .collect()
+        .map(|c| (c, false));
+    let crew = arr(&v["combined_credits"]["crew"])
+        .iter()
+        .map(|c| (c, true));
+    for (c, is_crew) in cast.chain(crew) {
+        let Some(kind) = media_kind(c) else { continue };
+        if c["adult"].as_bool() == Some(true)
+            || arr(&c["genre_ids"])
+                .iter()
+                .any(|g| g.as_i64().is_some_and(|g| APPEARANCES.contains(&g)))
+        {
+            continue;
+        }
+        let role = if is_crew {
+            let job = text(&c["job"]);
+            if !CREDITED_JOBS.contains(&job.as_str()) {
+                continue;
+            }
+            job
+        } else if kind == ItemKind::Show
+            && c["episode_count"]
+                .as_u64()
+                .is_some_and(|n| n < MIN_EPISODES)
+        {
+            continue;
+        } else {
+            let character = text(&c["character"]);
+            let lower = character.to_lowercase();
+            if ["self", "himself", "herself", "themselves"]
+                .iter()
+                .any(|w| {
+                    lower
+                        .split(|ch: char| !ch.is_alphanumeric())
+                        .any(|x| x == *w)
+                })
+            {
+                continue;
+            }
+            if character.is_empty() {
+                "Cast".to_string()
+            } else {
+                format!("as {character}")
+            }
+        };
+        let Some(work) = hit(c, kind) else { continue };
+        let leads = matches!(role.as_str(), "Director" | "Creator");
+        let votes = c["vote_count"].as_f64().unwrap_or(0.0) + 1.0;
+        match out
+            .iter_mut()
+            .find(|(x, _)| x.work.kind == kind && x.work.tmdb_id == work.tmdb_id)
+        {
+            Some((x, weight)) => {
+                *weight = weight.max(if leads { votes * 2.0 } else { votes });
+                if !x.roles.contains(&role) {
+                    x.roles.push(role);
+                }
+            }
+            None => out.push((
+                Credit {
+                    work,
+                    roles: vec![role],
+                },
+                if leads { votes * 2.0 } else { votes },
+            )),
+        }
+    }
+    out.sort_by(|a, b| b.1.total_cmp(&a.1));
+    out.into_iter().map(|(c, _)| c).collect()
 }
 
 /// Percent-encode everything except RFC 3986 unreserved characters.
@@ -917,6 +1105,44 @@ mod tests {
         assert_eq!(unscramble(""), None);
         assert_eq!(unscramble("zz"), None);
         assert_eq!(unscramble("abc"), None);
+    }
+
+    #[test]
+    fn a_filmography_merges_roles_and_leaves_out_guest_spots() {
+        let v = serde_json::json!({"combined_credits": {
+            "cast": [
+                {"media_type": "movie", "id": 624, "title": "Easy Rider", "release_date": "1969-06-26",
+                 "character": "Billy", "vote_count": 1500},
+                {"media_type": "movie", "id": 793, "title": "Blue Velvet", "release_date": "1986-09-19",
+                 "character": "Frank Booth", "vote_count": 4000},
+                {"media_type": "movie", "id": 5, "title": "Minor", "character": "Clerk",
+                 "vote_count": 10},
+                {"media_type": "tv", "id": 1, "name": "The Tonight Show", "character": "Himself",
+                 "genre_ids": [10767], "vote_count": 900},
+                {"media_type": "tv", "id": 3, "name": "Bonanza", "character": "Dev",
+                 "episode_count": 1, "vote_count": 800},
+                {"media_type": "movie", "id": 2, "title": "A Documentary", "character": "Self",
+                 "popularity": 5.0}
+            ],
+            "crew": [
+                {"media_type": "movie", "id": 624, "title": "Easy Rider", "job": "Director",
+                 "popularity": 20.0},
+                {"media_type": "movie", "id": 624, "title": "Easy Rider", "job": "Catering",
+                 "popularity": 20.0}
+            ]
+        }});
+        let got: Vec<(i64, Vec<String>)> = credits(&v)
+            .into_iter()
+            .map(|c| (c.work.tmdb_id, c.roles))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (793, vec!["as Frank Booth".to_string()]),
+                (624, vec!["as Billy".to_string(), "Director".to_string()]),
+                (5, vec!["as Clerk".to_string()]),
+            ]
+        );
     }
 
     #[test]

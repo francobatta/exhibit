@@ -56,7 +56,20 @@ export interface Exhibition {
   curator: string | null;
   created_at: number;
   updated_at: number;
+  /** Unix seconds when it comes down by itself. */
+  until: number | null;
   works: Array<{ item: ItemSummary; note: string }>;
+}
+
+/** The one work a curator put forward on Home, with a headline and a line of why. */
+export interface Spotlight {
+  item: ItemSummary;
+  headline: string;
+  note: string;
+  curator: string | null;
+  /** Unix seconds when it stops standing. */
+  until: number | null;
+  set_at: number;
 }
 
 export interface Similar {
@@ -70,6 +83,74 @@ export interface CastMember {
   name: string;
   character: string | null;
   portrait: string | null;
+}
+
+/** A film or show on TMDB, by its id there. */
+export interface WorkRef {
+  kind: "movie" | "show";
+  tmdb_id: number;
+}
+
+/** A mark the owner puts on a work: on the watchlist, loved, watched. */
+export type Mark = "want" | "love" | "watched";
+
+/** A work by Exhibit's id, or by TMDB's for one Exhibit may hold no row for. */
+export type Target = { id: Id } | WorkRef;
+
+/** A work found on TMDB, with where the owner stands with it. */
+export interface FoundWork extends WorkRef {
+  title: string;
+  year: number | null;
+  /** As an item's `poster`: the small file beside it is on disk. */
+  poster: string | null;
+  /** Exhibit's row for it, when it has one: the owner has it, or something holds it. */
+  id: Id | null;
+  in_library: boolean;
+  on_watchlist: boolean;
+  watched: boolean;
+  /** What the person asked about did on it ("Director", "as Billy"). */
+  roles?: string[];
+  /** How many works in the library TMDB recommends it after. */
+  pointed_from?: number;
+}
+
+export interface FoundPerson {
+  tmdb_id: number;
+  name: string;
+  known_for: string;
+}
+
+export interface Findings {
+  works: FoundWork[];
+  people: FoundPerson[];
+  person?: FoundPerson;
+}
+
+/** What to look for on TMDB; the first given counts. */
+export interface FindQuery {
+  text?: string;
+  person?: string;
+  person_id?: number;
+  works?: WorkRef[];
+  kind?: "movie" | "show";
+  limit?: number;
+}
+
+/** One work in full as TMDB has it, for a work Exhibit may hold no row for. */
+export interface WorkView extends FoundWork {
+  overview: string;
+  runtime_min: number | null;
+  genres: string[];
+  people: Person[];
+  keywords: string[];
+  backdrop: string | null;
+}
+
+/** The cache of TMDB's answers about works Exhibit does not hold. */
+export interface CacheStatus {
+  bytes: number;
+  entries: number;
+  limit_mb: number;
 }
 
 export interface Candidate {
@@ -192,6 +273,8 @@ export interface ItemDetail {
   play: PlayState | null;
   children: ItemSummary[];
   available: boolean;
+  /** It has a file (a show, an episode with one); false for a work kept only because something holds it. */
+  in_library: boolean;
   /** For a show, the episode to play next. */
   next_episode: ItemSummary | null;
   activity: Activity;
@@ -248,6 +331,9 @@ export interface Activity {
   /** The owner's own choice in Exhibit, when made; it overrides the services. */
   watched_choice: boolean | null;
   loved_choice: boolean | null;
+  /** On the owner's watchlist (their choice, else a switched-on service's) and not watched. */
+  on_watchlist: boolean;
+  want_choice: boolean | null;
   ratings: Sourced<RatingFact>[];
   reviews: Sourced<ReviewFact>[];
   watches: Sourced<WatchFact>[];
@@ -580,6 +666,7 @@ export const search = (query: SearchQuery) => invoke<ItemSummary[]>("search", { 
 export const facets = (kind: ItemKind | null) => invoke<Facets>("facets", { kind });
 export const similar = (id: Id, limit: number) => invoke<Similar[]>("similar", { id, limit });
 export const exhibitions = () => invoke<Exhibition[]>("exhibitions");
+export const spotlight = () => invoke<Spotlight | null>("spotlight");
 /** The setup prompt for the owner's AI agent; `replyIn` names the language it answers in. */
 export const agentPrompt = (replyIn: string | null) => invoke<string>("agent_prompt", { replyIn });
 /** What "Add to Claude" did: Claude asks to install Exhibit, the extension waits in its folder to be dropped into Claude, or Claude is not on this PC. */
@@ -614,6 +701,17 @@ export const applyMatch = (itemId: Id, tmdbId: number, kind: ItemKind) =>
 export const moveToOther = (id: Id) => invoke<void>("move_to_other", { id });
 export const lookup = (text: string, kind: ItemKind, year: number | null) =>
   invoke<Candidate[]>("lookup", { text, kind, year });
+/** Films, shows and people on TMDB, owned or not; holds nothing. */
+export const find = (query: FindQuery) => invoke<Findings>("find", { query });
+/** A work on TMDB as its room shows it, whether or not Exhibit holds a row for it. */
+export const workView = (work: WorkRef) => invoke<WorkView>("work_view", { work });
+/** The work's row, made (and held while something holds it) when it has none. */
+export const resolve = (work: Target) => invoke<Id>("resolve", { work });
+/** On or off the watchlist; the row's id, or null when nothing holds it any longer and it went. */
+export const setWanted = (work: Target, on: boolean) => invoke<Id | null>("set_wanted", { work, on });
+export const cacheStatus = () => invoke<CacheStatus>("cache_status");
+export const setCacheLimit = (mb: number) => invoke<CacheStatus>("set_cache_limit", { mb });
+export const clearCache = () => invoke<CacheStatus>("clear_cache");
 /** Also queues the new folder's first refresh. */
 export const addSource = (path: string) => invoke<Source>("add_source", { path });
 export const removeSource = (id: Id) => invoke<void>("remove_source", { id });

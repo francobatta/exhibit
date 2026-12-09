@@ -15,6 +15,7 @@ import { Settings } from "@/screens/Settings";
 import { Show } from "@/screens/Show";
 import { Spotlight } from "@/screens/Spotlight";
 import { Wall } from "@/screens/Wall";
+import { WorkRoom } from "@/screens/WorkRoom";
 import { SectionViews } from "@/components/SectionViews";
 import { viewsOf } from "./sections";
 import { DEFAULT_VIEW, onFirstRun, samePlace, useNav, type Entry, type Route, type SettingsPart } from "./stack";
@@ -58,6 +59,8 @@ export function screenFor(route: Route, set: (route: Route) => void): ReactNode 
       return <Show id={route.id} />;
     case "details":
       return <Details id={route.id} />;
+    case "work":
+      return <WorkRoom work={{ kind: route.kind, tmdb_id: route.tmdb_id }} />;
     case "review":
       return <Review />;
     case "settings":

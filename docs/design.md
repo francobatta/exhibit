@@ -116,7 +116,16 @@ The project has failed, even if it works, when:
   one request. They feed the keyword and people filters, search by crew, and `similar`: the works
   in the library most like one, scored offline from TMDB's recommendation either way, shared
   director and writer, keywords weighted by how few works share them, the rest of the crew and
-  cast, and a little for genre, each result saying what links it.
+  cast, and a little for genre, each result saying what links it. It is library-only (owner, 2026-12).
+- **Works beyond the library** (owner, 2026-12): any film, show or person on TMDB can be looked up,
+  by the owner in Ask or by an agent. A work with no file keeps a row only while something holds it:
+  a mark of the owner's (watchlist, watched, loved), any service's watchlist, an exhibition, the
+  spotlight, or a play in the history; once nothing holds it, it goes. A "no" is kept only where a
+  service says yes. There is one watchlist, meaning "to watch". Exhibitions mix owned and not owned
+  freely, zero owned included; the spotlight stays owned-only. A person's view comes later.
+- **TMDB cache:** what is looked up about works the owner does not have is kept in a cache whose
+  size the owner sets (200 MB by default), the least recently used going first; owned works and
+  artwork in use are never counted or evicted.
 
 ## 8. Playback
 
@@ -147,18 +156,17 @@ The project has failed, even if it works, when:
 background tinted by the focused title, light falling on the focused work, and a placard like a
 museum wall label. Approved tokens: no accent colour, lamp-white light, Archivo (width axis) and
 Source Serif 4. No accent colour, and no setting for one (owner, 2026-11-22): colour comes from
-the artwork and from the lamp, whose warmth follows the time of day (daylight in the morning, the
-evening lamp, lower and warmer after midnight).
+the artwork and from the lamp, one warm white at every hour (owner, 2026-12: nothing follows the clock).
 
 **Screens.**
 
-- **Home** is the programme for now, films and shows together. The part of the day names it and
-  sets its shelves: This morning (short ones, new arrivals), This afternoon and Tonight (your
-  watchlist, the season's shelf, well reviewed), After hours (short ones, loved). Weekends, from
-  Friday evening, add a long film; the season, by hemisphere, adds one shelf of its own. One work
-  is put forward with focus on its Play: something to resume, else the first suitable work, varied
-  by day and held through the evening, preferring one that can play now. A greeting above the
-  placard names the programme and why; beside Play, when the work would end. No setting.
+- **Home** recommends nothing by itself (owner, 2026-12): the agent is the curator. It opens on
+  the work an agent put in the **spotlight**, focus on its Play, with the curator's headline and line
+  of why above the placard; with none, on what is under way, else what came in last, and no line.
+  Then Continue watching, the exhibitions, the watchlist, Recently added and Loved: plain lists.
+  No time-of-day, weekday or season logic anywhere in Exhibit; the MCP server gives the agent the
+  local time, weekday and time zone, and the agent decides what fits. Spotlight and exhibitions may
+  come down by themselves (`for_hours`, `for_days`). Beside Play, when the work would end.
 - **Movies** has the Spotlight (one focused title with
   its backdrop and placard) beside its wall, and a row of views under the top bar that one button
   switches; **Shows** and **Other** use the Wall.
@@ -168,13 +176,17 @@ evening lamp, lower and warmer after midnight).
 - **Show:** seasons and episodes, the next unwatched episode focused on entry.
 - **Details:** the full placard (with the crew beyond the director), Reception, Your review, the
   cast, More like this (each with its strongest link: "Also by Brian De Palma"), History, file
-  details, versions, and play or resume, watched, loved, fix match.
+  details, versions, and play or resume, watched, loved, the watchlist, fix match. A work the owner
+  does not have opens as its room: Details' first movement alone, unlit, with watched, loved and the
+  watchlist, focus on the watchlist. A mark turns the room into Details in place, and losing its last
+  hold turns it back, focus kept (owner, 2026-12).
 - **Hero placard:** the title alone; the story (byline "director, year" over the description)
   beside the verdicts as large figures with their marks beneath; the file in two quiet lines
   (runtime, state, marks; then "English and 2 other languages, 19 subtitles"). Stacks where narrow.
 - **Needs review**, **Ask** (one button from anywhere, on-screen keyboard with a pad; plain search
-  until stage 4), **First run** (add a folder, offer to download missing tools, MDBList sign-in, then the AI agent).
-- **Settings:** one screen, in four rooms down a rail (owner, 2026-12): Library (folders, tools),
+  until stage 4; under the library's band, "Not in your library" from TMDB, unlit, each opening its
+  room), **First run** (add a folder, offer to download missing tools, MDBList sign-in, then the AI agent).
+- **Settings:** one screen, in four rooms down a rail (owner, 2026-12): Library (folders, tools, the TMDB cache's size),
   Services (TMDB, then each service), AI agents (Claude, ChatGPT, another agent, agent key),
   Display (language, dates, full screen, intro). The rail is the rooms' names alone, and a room
   opens on its controls with no lede: a line stays only where the controls would mislead without it
@@ -205,7 +217,10 @@ designed empty, loading, offline and error states.
    released as 0.0.2.
 3. **Outside agents:** the MCP server (`exhibit mcp`, `Exhibit.exe mcp`; Rust, rmcp, stdio)
    over the same operations, built. Tools read the library and write only Exhibit's own state
-   (watched, loved, taste profile, exhibitions, matches, play); answers are compact JSON so an
+   (watched, loved, taste profile, spotlight, exhibitions, matches, play); a ledger of what agents
+   put forward (`past_picks`, with when each was played after), and facts to reason over (`list_people`,
+   `curation_leads`, `common_threads`); prompts for setting up Home now, recommending, curating,
+   a double feature, a retrospective, blind spots and the taste profile; answers are compact JSON so an
    agent spends its tokens on the library. Exhibitions: a curator hangs 3 to 24 works the owner
    has, with a title, a wall text and a note on each; at most six hang, as shelves on Home after
    Continue watching. A shelf opens with its wall text and who hung it, where three works would

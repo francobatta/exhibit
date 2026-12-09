@@ -112,7 +112,9 @@
     "episode": "Episodio {{episode}}",
     "watched": "Visto",
     "loved": "Favorito",
-    "offline": "Sin conexión"
+    "offline": "Sin conexión",
+    "with": "Con {{names}}",
+    "lookupFailed": "Exhibit no pudo consultar esto en TMDB. Revisa la conexión y vuelve a intentarlo."
   },
   "placard": {
     "left": "Quedan {{time}}",
@@ -135,7 +137,11 @@
     "unlove": "Quitar",
     "watched": "Visto",
     "mark": "Marcar",
-    "unmark": "Desmarcar"
+    "unmark": "Desmarcar",
+    "watchlist": "Lista por ver",
+    "list": "Añadir a tu lista por ver",
+    "unlist": "Quitar de tu lista por ver",
+    "listed": "En tu lista por ver"
   },
   "actions": {
     "play": "Reproducir",
@@ -157,7 +163,9 @@
     "offlineDrive": "La unidad de {{drive}} no está conectada",
     "otherTitle": "¿Enviar {{title}} a Otros?",
     "otherBody": "Sale de Películas y Series y pasa a estar con los $t(terms.videos) caseros y los clips. Corregir la coincidencia lo devuelve.",
-    "menu": "{{title}}, acciones"
+    "menu": "{{title}}, acciones",
+    "want": "Añadir a la lista por ver",
+    "unwant": "Quitar de la lista por ver"
   },
   "playback": {
     "playing": "Reproduciendo en mpv",
@@ -284,32 +292,7 @@
     "allInOther": "Inicio muestra películas y series. Todo lo que Exhibit ha encontrado hasta ahora está en Otros.",
     "looking": "Exhibit sigue revisando tus carpetas.",
     "hungBy": "Montada por {{name}}",
-    "openOther": "Abrir Otros",
-    "programme": {
-      "morning": "Esta mañana",
-      "afternoon": "Esta tarde",
-      "evening": "Esta noche",
-      "late": "De madrugada"
-    },
-    "rows": {
-      "watchlist": "De tu lista por ver",
-      "long": "Tiempo para una larga",
-      "short": "Menos de 100 minutos",
-      "acclaimed": "Bien valoradas, sin ver todavía",
-      "autumn": "Tardes de otoño",
-      "winter": "Largas noches de invierno",
-      "spring": "Algo ligero para la primavera",
-      "summer": "Aventuras de verano"
-    },
-    "why": {
-      "continue": "Donde lo dejaste",
-      "watchlist": "Está en tu lista por ver",
-      "long": "Hay tiempo para una larga",
-      "short": "Lo bastante corta para empezar ya",
-      "acclaimed": "Bien valorada, y no la has visto",
-      "recent": "Nueva en la colección",
-      "loved": "Una de tus favoritas"
-    }
+    "openOther": "Abrir Otros"
   },
   "show": {
     "label": "Serie",
@@ -362,7 +345,9 @@
     "recent": "Búsquedas recientes",
     "hint": "Escribe un título o el nombre de alguien que lo hizo o que sale en él.",
     "noMatches": "Nada coincide con “{{text}}”",
-    "noMatchesBody": "Revisa la ortografía, o busca a alguien que la hizo o que actúa en ella."
+    "noMatchesBody": "Revisa la ortografía, o busca a alguien que la hizo o que actúa en ella.",
+    "beyond": "No está en tu biblioteca",
+    "beyondOffline": "No se puede llegar a TMDB, así que solo se buscó en tu biblioteca."
   },
   "review": {
     "title": "Por revisar",
@@ -410,7 +395,12 @@
     "tmdbUseOwn": "Usar tu propia clave",
     "tmdbOwnKey": "Tu clave de TMDB",
     "library": "Biblioteca",
-    "agents": "Agentes de IA"
+    "agents": "Agentes de IA",
+    "lookups": "Guardado de TMDB",
+    "lookupsNote": "Lo que Exhibit consulta sobre películas y series que no tienes se guarda aquí, para no volver a preguntarlo. Cuando se llena, se va primero lo que lleva más tiempo sin usarse. Tus propias películas y series no cuentan.",
+    "lookupsUsed": "{{used}} de {{limit}} en uso",
+    "lookupsSize": "Guardar hasta",
+    "lookupsClear": "Vaciar"
   },
   "services": {
     "title": "Servicios",
@@ -619,6 +609,16 @@
     },
     "job": {
       "crashed": "La última tarea se detuvo de forma inesperada. Se vuelve a hacer en el próximo escaneo."
+    },
+    "cache": {
+      "limit": "La caché puede guardar de {{min}} a {{max}} MB. Elige un tamaño en ese rango.",
+      "unwritable": "Exhibit no pudo guardar lo que envió TMDB. Vuelve a intentarlo."
+    },
+    "find": {
+      "no_person": "TMDB no conoce a nadie llamado {{name}}. Revisa cómo está escrito."
+    },
+    "work": {
+      "kind": "Solo una película o una serie se puede consultar o poner en la lista por ver."
     }
   },
   "keys": {

@@ -107,7 +107,9 @@
     "episode": "Episode {{episode}}",
     "watched": "Watched",
     "loved": "Loved",
-    "offline": "Offline"
+    "offline": "Offline",
+    "with": "With {{names}}",
+    "lookupFailed": "Exhibit could not look this up on TMDB. Check the connection and try again."
   },
   "placard": {
     "left": "{{time}} left",
@@ -128,7 +130,11 @@
     "unlove": "Unlove",
     "watched": "Watched",
     "mark": "Mark",
-    "unmark": "Unmark"
+    "unmark": "Unmark",
+    "watchlist": "Watchlist",
+    "list": "Add to your watchlist",
+    "unlist": "Take off your watchlist",
+    "listed": "On your watchlist"
   },
   "actions": {
     "play": "Play",
@@ -150,7 +156,9 @@
     "offlineDrive": "The drive for {{drive}} is not connected",
     "otherTitle": "Send {{title}} to Other?",
     "otherBody": "It leaves Movies and Shows and hangs with home videos and clips. Fix match brings it back.",
-    "menu": "{{title}}, actions"
+    "menu": "{{title}}, actions",
+    "want": "Add to watchlist",
+    "unwant": "Remove from watchlist"
   },
   "playback": {
     "playing": "Playing in mpv",
@@ -285,32 +293,7 @@
     "looking": "Exhibit is still looking through your folders.",
     "foundNothing": "Exhibit found nothing to show in your folders. Add another folder in Settings.",
     "hungBy": "Hung by {{name}}",
-    "openOther": "Open Other",
-    "programme": {
-      "morning": "This morning",
-      "afternoon": "This afternoon",
-      "evening": "Tonight",
-      "late": "After hours"
-    },
-    "rows": {
-      "watchlist": "From your watchlist",
-      "long": "Time for a long one",
-      "short": "Under 100 minutes",
-      "acclaimed": "Well reviewed, not seen yet",
-      "autumn": "Autumn evenings",
-      "winter": "Long winter nights",
-      "spring": "Lighter ones for spring",
-      "summer": "Summer adventures"
-    },
-    "why": {
-      "continue": "Where you left off",
-      "watchlist": "On your watchlist",
-      "long": "There is time for a long one",
-      "short": "Short enough to start now",
-      "acclaimed": "Well reviewed, and you have not seen it",
-      "recent": "New to the collection",
-      "loved": "One you loved"
-    }
+    "openOther": "Open Other"
   },
   "show": {
     "label": "Show",
@@ -364,7 +347,9 @@
     "recent": "Recent searches",
     "hint": "Type a title, or the name of someone who made it or is in it.",
     "noMatches": "Nothing matches “{{text}}”",
-    "noMatchesBody": "Check the spelling, or search for someone who made it or is in it."
+    "noMatchesBody": "Check the spelling, or search for someone who made it or is in it.",
+    "beyond": "Not in your library",
+    "beyondOffline": "TMDB cannot be reached, so only your library was searched."
   },
   "review": {
     "title": "Needs review",
@@ -415,7 +400,12 @@
     "tmdbUseOwn": "Use your own key",
     "tmdbOwnKey": "Your TMDB key",
     "library": "Library",
-    "agents": "AI agents"
+    "agents": "AI agents",
+    "lookups": "Saved from TMDB",
+    "lookupsNote": "What Exhibit looks up about films and shows you do not have is kept here, so it is not asked again. When it is full, what was used longest ago goes first. Your own films and shows are not counted.",
+    "lookupsUsed": "{{used}} of {{limit}} in use",
+    "lookupsSize": "Keep up to",
+    "lookupsClear": "Clear"
   },
   "services": {
     "title": "Services",
@@ -617,6 +607,16 @@
     },
     "job": {
       "crashed": "The last job stopped unexpectedly. It runs again at the next scan."
+    },
+    "cache": {
+      "limit": "The cache can hold {{min}} to {{max}} MB. Choose a size in that range.",
+      "unwritable": "Exhibit could not keep what TMDB sent. Try again."
+    },
+    "find": {
+      "no_person": "TMDB knows no one called {{name}}. Check the spelling."
+    },
+    "work": {
+      "kind": "Only a film or a show can be looked up or put on the watchlist."
     }
   },
   "keys": {

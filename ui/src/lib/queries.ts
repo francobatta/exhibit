@@ -41,10 +41,15 @@ export const keys = {
   item: (id: Id) => ["library", "item", id] as const,
   similar: (id: Id) => ["library", "similar", id] as const,
   exhibitions: ["library", "exhibitions"] as const,
+  spotlight: ["library", "spotlight"] as const,
   cast: (id: Id) => ["library", "cast", id] as const,
   needsReview: ["library", "needs-review"] as const,
   services: ["library", "services"] as const,
   ask: (text: string) => ["library", "ask", text] as const,
+  // Under "library": what each found work's marks say changes with the library.
+  find: (query: api.FindQuery) => ["library", "find", query] as const,
+  work: (kind: string, tmdbId: number) => ["library", "work", kind, tmdbId] as const,
+  cache: ["library", "cache"] as const,
   // Not under "library": detecting runs each tool, so a library change does not ask again.
   tools: ["tools"] as const,
   toolsDownload: ["tools-download"] as const,
@@ -87,7 +92,7 @@ export function useShelf(shelf: Shelf, limit: number) {
   return useQuery({ queryKey: keys.shelf(shelf, limit), queryFn: () => api.shelf(shelf, limit) });
 }
 
-/** Several shelves at once, each a named shelf or one page of a search (Home's programme). */
+/** Several shelves at once, each a named shelf or one page of a search (Home's shelves). */
 export function useRows(sources: ReadonlyArray<{ shelf: Shelf; limit: number } | { query: SearchQuery }>) {
   return useQueries({
     queries: sources.map((s) =>
@@ -136,6 +141,11 @@ const ITEM_STALE = 10 * 60_000;
 /** The exhibitions hanging on Home. An agent hanging one from outside reaches the window through the library's change. */
 export function useExhibitions() {
   return useQuery({ queryKey: keys.exhibitions, queryFn: api.exhibitions });
+}
+
+/** The work a curator put forward on Home, or null. An agent setting it reaches the window through the library's change. */
+export function useSpotlight() {
+  return useQuery({ queryKey: keys.spotlight, queryFn: api.spotlight });
 }
 
 /** The works in the library most like `id`, with what links each. */
@@ -229,6 +239,76 @@ export function useAsk(text: string) {
     },
     enabled: text !== "",
     placeholderData: keepPreviousData,
+  });
+}
+
+/** How many works Ask asks TMDB for. */
+const FIND_LIMIT = 20;
+
+/**
+ * The films and shows on TMDB matching `text` (already debounced), for Ask's band of works not in
+ * the library. Answers come from the core's cache when it has them, so a search asked again costs
+ * nothing; a failure is not asked again until the text changes.
+ */
+export function useFind(text: string, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.find({ text, limit: FIND_LIMIT }),
+    queryFn: () => api.find({ text, limit: FIND_LIMIT }),
+    enabled: enabled && text !== "",
+    placeholderData: keepPreviousData,
+    staleTime: ITEM_STALE,
+    retry: false,
+  });
+}
+
+/** A work on TMDB as its room shows it. */
+export function useWorkView(kind: "movie" | "show", tmdbId: number) {
+  return useQuery({
+    queryKey: keys.work(kind, tmdbId),
+    queryFn: () => api.workView({ kind, tmdb_id: tmdbId }),
+    staleTime: ITEM_STALE,
+  });
+}
+
+/**
+ * Keeps a record that has just gone (nothing holds the work any longer) as its work's room, so
+ * the room shows at once, with nothing on it.
+ */
+export function useSeedRoom() {
+  const client = useQueryClient();
+  return useCallback(
+    (d: ItemDetail, work: api.WorkRef) =>
+      client.setQueryData<api.WorkView>(keys.work(work.kind, work.tmdb_id), {
+        ...work,
+        title: d.item.title,
+        year: d.item.year,
+        poster: d.item.poster,
+        id: null,
+        in_library: false,
+        on_watchlist: false,
+        watched: d.activity.watched,
+        overview: d.item.overview ?? "",
+        runtime_min: d.item.runtime_min,
+        genres: d.item.genres,
+        people: d.item.people,
+        keywords: d.keywords,
+        backdrop: d.item.backdrop,
+      }),
+    [client],
+  );
+}
+
+/** How full the cache of TMDB's answers is, and its limit. */
+export function useCacheStatus() {
+  return useQuery({ queryKey: keys.cache, queryFn: api.cacheStatus });
+}
+
+/** Sets the cache's limit, or empties it (`mb` null); the cache's status comes back. */
+export function useSetCache() {
+  const client = useQueryClient();
+  return useMutation<api.CacheStatus, ApiError, { mb: number | null }>({
+    mutationFn: ({ mb }) => (mb === null ? api.clearCache() : api.setCacheLimit(mb)),
+    onSuccess: (s) => client.setQueryData(keys.cache, s),
   });
 }
 
@@ -440,6 +520,44 @@ export function useApplyMatch() {
         item: { ...d.item, match_state: "manual", match_source: "manual", tmdb_id: tmdbId },
       }),
     }),
+  );
+}
+
+/** On or off the watchlist. A work nothing holds any longer goes; its Details turn into its room. */
+export function useSetWanted() {
+  return useOptimistic<{ id: Id; on: boolean }>(
+    async ({ id, on }) => void (await api.setWanted({ id }, on)),
+    ({ on }) => ({
+      detail: (d) => ({ ...d, activity: { ...d.activity, want_choice: on, on_watchlist: on && !d.activity.watched } }),
+    }),
+  );
+}
+
+/**
+ * Marks a work Exhibit may hold no row for: on the watchlist (`want`), loved or watched. A row is
+ * made for it first when needed, and its record read before this resolves, so Details can show
+ * it at once. Resolves with the row, or null when the mark held nothing and it went.
+ */
+export function useMarkWork() {
+  const client = useQueryClient();
+  return useCallback(
+    async (work: api.WorkRef, mark: api.Mark, on: boolean): Promise<Id | null> => {
+      let id: Id | null;
+      if (mark === "want") id = await api.setWanted(work, on);
+      else {
+        id = await api.resolve(work);
+        await (mark === "love" ? api.setLoved(id, on) : api.setWatched(id, on));
+      }
+      if (id === null) return null;
+      const row = id;
+      try {
+        await client.fetchQuery({ queryKey: keys.item(row), queryFn: () => api.item(row), staleTime: ITEM_STALE });
+        return row;
+      } catch {
+        return null;
+      }
+    },
+    [client],
   );
 }
 

@@ -295,6 +295,7 @@ mod tests {
             play: None,
             children: vec![],
             available: true,
+            in_library: true,
             next_episode: next.map(summary),
             activity: Default::default(),
             reception: Vec::new(),

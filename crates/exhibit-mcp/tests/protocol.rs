@@ -139,7 +139,7 @@ async fn an_agent_explores_and_hangs_an_exhibition() {
         .into_iter()
         .map(|p| p.name.to_string())
         .collect();
-    assert_eq!(prompts.len(), 3, "{prompts:?}");
+    assert_eq!(prompts.len(), 7, "{prompts:?}");
 
     let overview: Value =
         serde_json::from_str(&text(&call("library_overview", json!({})).await)).unwrap();
@@ -298,4 +298,101 @@ async fn a_chat_client_sees_exhibit_by_name_and_plays_through_the_window() {
         .unwrap();
     let view = serde_json::to_value(&view).unwrap();
     assert_eq!(view["contents"][0]["mimeType"], exhibit_mcp::wall::MIME);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_curator_reads_the_moment_lights_home_and_sees_its_past_picks() {
+    let (_data, _drive, lib) = library();
+    let (server_io, client_io) = tokio::io::duplex(1 << 16);
+    tokio::spawn(async move {
+        Exhibit::new(lib, never)
+            .serve(server_io)
+            .await
+            .unwrap()
+            .waiting()
+            .await
+            .unwrap();
+    });
+    let client = ().serve(client_io).await.unwrap();
+    let call = |name: &'static str, args: Value| {
+        let client = &client;
+        async move {
+            let r = client
+                .call_tool(
+                    CallToolRequestParams::new(name)
+                        .with_arguments(args.as_object().unwrap().clone()),
+                )
+                .await
+                .unwrap();
+            (r.is_error == Some(true), text(&r))
+        }
+    };
+    let json_of = |s: &str| -> Value { serde_json::from_str(s).unwrap() };
+
+    // The moment is facts only: the local time, the weekday, unix seconds.
+    let overview = json_of(&call("library_overview", json!({})).await.1);
+    assert!(overview["moment"]["now"].as_str().unwrap().contains('T'));
+    assert!(
+        overview["moment"]["weekday"]
+            .as_str()
+            .unwrap()
+            .ends_with("day")
+    );
+    assert!(overview.get("spotlight").is_none());
+
+    let found = json_of(
+        &call(
+            "search_library",
+            json!({ "people": ["Michael Mann"], "sort": "year" }),
+        )
+        .await
+        .1,
+    );
+    let (heat, thief) = (found[0]["id"].clone(), found[1]["id"].clone());
+
+    let (failed, said) = call("set_spotlight", json!({ "id": heat, "headline": "Tonight", "note": "Mann's L.A. at night.", "for_hours": 5 })).await;
+    assert!(!failed, "{said}");
+    let overview = json_of(&call("library_overview", json!({})).await.1);
+    assert_eq!(overview["spotlight"]["headline"], "Tonight");
+    assert!(
+        overview["spotlight"]["until"].as_i64().unwrap()
+            > overview["moment"]["unix"].as_i64().unwrap()
+    );
+    let (failed, said) = call(
+        "set_spotlight",
+        json!({ "id": heat, "headline": "Gone", "for_hours": -1 }),
+    )
+    .await;
+    assert!(failed && said.contains("passed"), "{said}");
+
+    call(
+        "show_works",
+        json!({ "works": [{ "id": thief, "note": "The first Mann." }] }),
+    )
+    .await;
+    let picks = json_of(&call("past_picks", json!({})).await.1);
+    let vias: Vec<&str> = picks
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["via"].as_str().unwrap())
+        .collect();
+    assert_eq!(vias, ["chat", "spotlight"]);
+
+    let people = json_of(&call("list_people", json!({ "role": "director" })).await.1);
+    assert_eq!(
+        people[0],
+        json!({ "name": "Michael Mann", "works": 2, "watched": 0, "loved": 0 })
+    );
+    let threads = json_of(
+        &call("common_threads", json!({ "ids": [heat, thief] }))
+            .await
+            .1,
+    );
+    assert_eq!(threads[0]["value"], "Michael Mann");
+    let leads = json_of(&call("curation_leads", json!({})).await.1);
+    assert_eq!(leads["directors_unseen"][0], json!(["Michael Mann", 0, 2]));
+
+    let (_, cleared) = call("clear_spotlight", json!({})).await;
+    assert_eq!(json_of(&cleared), json!({ "cleared": true }));
 }

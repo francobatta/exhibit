@@ -1,9 +1,13 @@
 //! One small function per command group; each returns the JSON to print.
 
+use exhibit_core::catalogue::FindQuery;
+use exhibit_core::curator::NewSpotlight;
 use exhibit_core::download::DownloadEvent;
 use exhibit_core::error::Detail;
+use exhibit_core::exhibition::NewExhibition;
 use exhibit_core::filter::Filters;
 use exhibit_core::identify::IdentifyScope;
+use exhibit_core::insights::PeopleOrder;
 use exhibit_core::model::{Id, ItemKind};
 use exhibit_core::query::{SearchQuery, Shelf};
 use exhibit_core::scan::ScanEvent;
@@ -17,8 +21,8 @@ use std::io::{BufRead, IsTerminal};
 use std::time::Duration;
 
 use crate::{
-    Command, KeyCmd, KindArg, MatchKind, OnOff, ReviewCmd, SearchArgs, ServiceCmd, ShelfArg,
-    SourceCmd, TasteCmd, ToolArg, ToolsCmd,
+    Command, ExhibitionCmd, KeyCmd, KindArg, OnOff, PeopleBy, ReviewCmd, SearchArgs, ServiceCmd,
+    ShelfArg, SourceCmd, SpotlightCmd, TasteCmd, ToolArg, ToolsCmd,
 };
 
 fn ok() -> Result<Value> {
@@ -71,6 +75,7 @@ pub fn run(lib: &Library, command: Command) -> Result<Value> {
                 ShelfArg::Recent => Shelf::RecentlyAdded,
                 ShelfArg::Unwatched => Shelf::Unwatched,
                 ShelfArg::Loved => Shelf::Loved,
+                ShelfArg::Watchlist => Shelf::Watchlist,
             };
             to_json(lib.shelf(shelf, limit)?)
         }
@@ -87,6 +92,53 @@ pub fn run(lib: &Library, command: Command) -> Result<Value> {
         Command::History { limit } => to_json(lib.history(limit)?),
         Command::Taste(TasteCmd::Get) => to_json(lib.taste_profile()?),
         Command::Taste(TasteCmd::Set { text }) => lib.set_taste_profile(&text).and_then(|_| ok()),
+        Command::Exhibition(c) => exhibition(lib, c),
+        Command::Spotlight(c) => spotlight(lib, c),
+        Command::People {
+            role,
+            by,
+            min_works,
+            limit,
+        } => {
+            let by = match by {
+                PeopleBy::Works => PeopleOrder::Works,
+                PeopleBy::Unwatched => PeopleOrder::Unwatched,
+                PeopleBy::Watched => PeopleOrder::Watched,
+                PeopleBy::Rating => PeopleOrder::Rating,
+            };
+            to_json(lib.people(&role, by, min_works, limit)?)
+        }
+        Command::Leads => to_json(lib.leads()?),
+        Command::Threads { ids } => to_json(lib.threads(&ids)?),
+        Command::Picks { limit } => to_json(lib.picks(limit)?),
+        Command::Find {
+            text,
+            person,
+            person_id,
+            works,
+            kind,
+            limit,
+        } => to_json(lib.find(&FindQuery {
+            text,
+            person,
+            person_id,
+            works,
+            kind: kind.map(ItemKind::from),
+            limit,
+        })?),
+        Command::Beyond { from, limit } => to_json(lib.pointed_to(from, limit)?),
+        Command::Want { work, unset } => {
+            to_json(json!({ "id": lib.set_wanted(work, !unset)?, "on_watchlist": !unset }))
+        }
+        Command::Cache { limit, clear } => {
+            if let Some(mb) = limit {
+                lib.set_cache_limit(mb)?;
+            }
+            if clear {
+                lib.clear_cache()?;
+            }
+            to_json(lib.cache_status()?)
+        }
         Command::Tools(c) => tools(lib, c),
         Command::Intro { state } => lib.set_intro(matches!(state, OnOff::On)).and_then(|_| ok()),
         Command::Key(KeyCmd::Set { name }) => {
@@ -340,19 +392,10 @@ fn review(lib: &Library, cmd: ReviewCmd) -> Result<Value> {
             tmdb_id,
             kind,
         } => lib
-            .apply_match(item_id, tmdb_id, item_kind(kind))
+            .apply_match(item_id, tmdb_id, kind.into())
             .and_then(|_| ok()),
         ReviewCmd::Other { item_id } => lib.move_to_other(item_id).and_then(|_| ok()),
-        ReviewCmd::Search { text, kind, year } => {
-            to_json(lib.lookup(&text, item_kind(kind), year)?)
-        }
-    }
-}
-
-fn item_kind(kind: MatchKind) -> ItemKind {
-    match kind {
-        MatchKind::Movie => ItemKind::Movie,
-        MatchKind::Show => ItemKind::Show,
+        ReviewCmd::Search { text, kind, year } => to_json(lib.lookup(&text, kind.into(), year)?),
     }
 }
 
@@ -382,6 +425,55 @@ fn tools(lib: &Library, cmd: ToolsCmd) -> Result<Value> {
                 DownloadEvent::Unpacking => progress("unpacking".into()),
             })?)
         }
+    }
+}
+
+/// Unix seconds `amount` units of `unit` seconds from now.
+fn from_now(amount: f64, unit: f64) -> i64 {
+    exhibit_core::clock::local_now().unix + (amount * unit).round() as i64
+}
+
+fn exhibition(lib: &Library, c: ExhibitionCmd) -> Result<Value> {
+    match c {
+        ExhibitionCmd::List => to_json(lib.exhibitions()?),
+        ExhibitionCmd::Hang { file, days } => {
+            let text = if file.as_os_str() == "-" {
+                std::io::read_to_string(std::io::stdin())
+            } else {
+                std::fs::read_to_string(&file)
+            }
+            .map_err(|e| Error::Invalid(format!("cannot read {}: {e}", file.display()).into()))?;
+            let mut e: NewExhibition = serde_json::from_str(&text)
+                .map_err(|e| Error::Invalid(format!("not an exhibition: {e}").into()))?;
+            if let Some(d) = days {
+                e.until = Some(from_now(d, 86_400.0));
+            }
+            to_json(json!({ "id": lib.save_exhibition(&e)? }))
+        }
+        ExhibitionCmd::Down { id } => to_json(json!({ "taken_down": lib.remove_exhibition(id)? })),
+    }
+}
+
+fn spotlight(lib: &Library, c: SpotlightCmd) -> Result<Value> {
+    match c {
+        SpotlightCmd::Get => to_json(lib.spotlight()?),
+        SpotlightCmd::Set {
+            id,
+            headline,
+            note,
+            hours,
+            curator,
+        } => {
+            lib.set_spotlight(&NewSpotlight {
+                id,
+                headline,
+                note,
+                curator,
+                until: hours.map(|h| from_now(h, 3600.0)),
+            })?;
+            ok()
+        }
+        SpotlightCmd::Clear => to_json(json!({ "cleared": lib.clear_spotlight()? })),
     }
 }
 

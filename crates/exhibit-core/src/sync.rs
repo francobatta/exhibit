@@ -252,7 +252,7 @@ fn run(
             touched.insert(tmdb_id);
         }
     }
-    let mut items: BTreeSet<Id> = prune_wanted(&tx)?.into_iter().collect();
+    let mut items = BTreeSet::new();
     tx.prepare_cached("UPDATE service_state SET synced_at = ?2, error = ?3 WHERE service = ?1")?
         .execute(params![service, db::now(), late])?;
     tx.commit()?;
@@ -448,7 +448,7 @@ fn value(f: &Fact) -> String {
     serde_json::to_string(&v).unwrap_or_else(|_| "{}".into())
 }
 
-/// Deletes what `service` said, and the wanted rows nothing wants any more.
+/// Deletes what `service` said. The rows its watchlist held go with the next `hold::prune`.
 fn forget(c: &Connection, service: &str) -> Result<()> {
     for sql in [
         "DELETE FROM service_facts WHERE service = ?1",
@@ -459,31 +459,11 @@ fn forget(c: &Connection, service: &str) -> Result<()> {
     ] {
         c.prepare_cached(sql)?.execute([service])?;
     }
-    prune_wanted(c)?;
     Ok(())
 }
 
-/// Deletes each wanted row with no files whose film no service has on its watchlist, and
-/// returns them.
-fn prune_wanted(c: &Connection) -> Result<Vec<Id>> {
-    let ids = c
-        .prepare_cached(
-            "SELECT id FROM items i WHERE i.wanted = 1 \
-             AND NOT EXISTS (SELECT 1 FROM files f WHERE f.item_id = i.id) \
-             AND NOT EXISTS (SELECT 1 FROM service_facts sf WHERE sf.kind = i.kind \
-                             AND sf.tmdb_id = i.tmdb_id AND sf.fact = 'watchlisted')",
-        )?
-        .query_map([], |r| r.get(0))?
-        .collect::<rusqlite::Result<Vec<Id>>>()?;
-    for id in &ids {
-        c.prepare_cached("DELETE FROM items WHERE id = ?1")?
-            .execute([id])?;
-    }
-    Ok(ids)
-}
-
-/// Gives each film on `service`'s watchlist that has no row a wanted row, filled from TMDB as
-/// identification fills one. A film TMDB no longer knows is skipped.
+/// Gives each film on `service`'s watchlist that has no row one, filled from TMDB as
+/// identification fills one; the watchlist holds it (`hold`). A film TMDB no longer knows is skipped.
 fn add_wanted(
     c: &Connection,
     service: &str,
@@ -813,11 +793,14 @@ mod tests {
                 .collect()
         }
 
-        /// (id, title, wanted) of every movie row with `tmdb_id`.
+        /// (id, title, has no file) of every movie row with `tmdb_id`.
         fn movies(&self, tmdb_id: i64) -> Vec<(Id, String, bool)> {
             let mut s = self
                 .c
-                .prepare("SELECT id, title, wanted FROM items WHERE tmdb_id=?1 ORDER BY id")
+                .prepare(
+                    "SELECT id, title, NOT EXISTS (SELECT 1 FROM files f WHERE f.item_id = i.id) \
+                     FROM items i WHERE tmdb_id=?1 ORDER BY id",
+                )
                 .unwrap();
             s.query_map([tmdb_id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
                 .unwrap()
@@ -1029,6 +1012,7 @@ mod tests {
         s.export(Vec::new());
         let r = e.sync(&s, Some(&p), export());
         assert_eq!((r.watchlisted, r.not_in_library), (0, 0), "{r:?}");
+        crate::hold::prune(&e.c, &e.cache()).unwrap();
         assert!(e.movies(593).is_empty());
     }
 
@@ -1219,6 +1203,7 @@ mod tests {
         assert_eq!(e.movies(593).len(), 1);
 
         set_service_username(&e.c, SVC, None).unwrap();
+        crate::hold::prune(&e.c, &e.cache()).unwrap();
         assert!(service_states(&e.c).unwrap().is_empty());
         for table in ["service_facts", "service_films", "service_state", "items"] {
             assert_eq!(

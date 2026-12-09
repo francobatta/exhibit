@@ -8,14 +8,19 @@ use std::time::Duration;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
+use crate::cache::{self, CacheStatus};
 use crate::cast;
+use crate::catalogue::{self, FindQuery, Findings, FoundWork, WorkView};
+use crate::curator::{self, NewSpotlight, Pick, Spotlight};
 use crate::db;
 use crate::download::{self, DownloadEvent, DownloadReport, UreqFetch};
 use crate::error::{Detail, Error, Fault, Result};
 use crate::exhibition::{self, Exhibition, NewExhibition};
 use crate::filter::{self, Count, Facets};
 use crate::freshen::{self, FreshenReport};
+use crate::hold::{self, Target, WorkRef};
 use crate::identify::{self, IdentifyReport, IdentifyScope};
+use crate::insights::{self, Leads, PeopleOrder, PersonStat, Thread};
 use crate::lang;
 use crate::model::{Candidate, CastMember, Id, ItemKind, MatchSource, Source};
 use crate::player::{self, PlayOutcome};
@@ -366,7 +371,79 @@ impl Library {
             report.thumbnails =
                 Some(self.thumbnails_pending(&mut |id| on(RefreshEvent::Item(id)))?);
         }
+        self.prune()?;
         Ok(report)
+    }
+
+    /// Lets go of the works the owner does not have that nothing holds any more; see `hold`.
+    fn prune(&self) -> Result<Vec<Id>> {
+        hold::prune(&self.conn, &self.image_dir())
+    }
+
+    /// Films, shows and people on TMDB; see `catalogue::find`. Holds nothing.
+    pub fn find(&self, q: &FindQuery) -> Result<Findings> {
+        catalogue::find(&self.conn, &self.provider()?, &self.image_dir(), q)
+    }
+
+    /// One film or show in full as TMDB has it, whether Exhibit has a row for it or not.
+    pub fn work_view(&self, r: WorkRef) -> Result<WorkView> {
+        catalogue::work(&self.conn, &self.provider()?, &self.image_dir(), r)
+    }
+
+    /// The works the library keeps pointing to that the owner does not have; see
+    /// `catalogue::pointed_to`.
+    pub fn pointed_to(&self, from: Option<Id>, limit: u32) -> Result<Vec<FoundWork>> {
+        catalogue::pointed_to(
+            &self.conn,
+            &self.provider()?,
+            &self.image_dir(),
+            from,
+            limit,
+        )
+    }
+
+    /// The id of `t`, making a row for a TMDB work Exhibit has none for. A row made here holds
+    /// nothing until the caller gives it a hold (a choice, an exhibition).
+    pub fn resolve(&self, t: Target) -> Result<Id> {
+        match t {
+            Target::Id { id } => Ok(id),
+            Target::Tmdb(r) => {
+                let id = hold::row(&self.conn, &self.provider()?, &self.image_dir(), r)?;
+                if self.language()? != lang::BASE {
+                    // Its title in the owner's language at once; a failure leaves English.
+                    let _ = self.translate(&mut |_| {});
+                }
+                Ok(id)
+            }
+        }
+    }
+
+    /// Puts a work on the owner's watchlist, or takes it off; returns its row, which a work taken
+    /// off and held by nothing else no longer has.
+    pub fn set_wanted(&self, t: Target, on: bool) -> Result<Option<Id>> {
+        let id = match t {
+            Target::Tmdb(r) if !on => match identify::find_item(&self.conn, r.kind, r.tmdb_id)? {
+                Some(id) => id,
+                None => return Ok(None),
+            },
+            t => self.resolve(t)?,
+        };
+        hold::set_wanted(&self.conn, &self.image_dir(), id, on)?;
+        Ok(self.item(id).ok().map(|_| id))
+    }
+
+    /// How much the cache of TMDB answers holds, and its limit.
+    pub fn cache_status(&self) -> Result<CacheStatus> {
+        cache::status(&self.conn)
+    }
+
+    /// The cache's limit in megabytes (`cache::MIN_LIMIT_MB` to `cache::MAX_LIMIT_MB`).
+    pub fn set_cache_limit(&self, mb: u32) -> Result<()> {
+        cache::set_limit_mb(&self.conn, &self.image_dir(), mb)
+    }
+
+    pub fn clear_cache(&self) -> Result<()> {
+        cache::clear(&self.conn, &self.image_dir())
     }
 
     /// A permanent (`Manual`) match.
@@ -432,13 +509,62 @@ impl Library {
         exhibition::get(&self.conn, &*self.volumes, id)
     }
 
-    /// Hangs an exhibition, or replaces the one it names; see `exhibition::save`.
+    /// Hangs an exhibition, or replaces the one it names; see `exhibition::save`. A work named
+    /// by its TMDB id gets a row, which the exhibition holds.
     pub fn save_exhibition(&self, e: &NewExhibition) -> Result<Id> {
-        exhibition::save(&self.conn, e)
+        let id = exhibition::save(&self.conn, e, &mut |t| self.resolve(t))?;
+        self.prune()?;
+        Ok(id)
     }
 
     pub fn remove_exhibition(&self, id: Id) -> Result<bool> {
-        exhibition::remove(&self.conn, id)
+        let removed = exhibition::remove(&self.conn, id)?;
+        self.prune()?;
+        Ok(removed)
+    }
+
+    /// The work Home puts forward, with its curator's headline and note; see `curator`.
+    pub fn spotlight(&self) -> Result<Option<Spotlight>> {
+        curator::spotlight(&self.conn, &*self.volumes)
+    }
+
+    pub fn set_spotlight(&self, s: &NewSpotlight) -> Result<()> {
+        curator::set_spotlight(&self.conn, s)
+    }
+
+    pub fn clear_spotlight(&self) -> Result<bool> {
+        curator::clear_spotlight(&self.conn)
+    }
+
+    /// Notes that an agent showed these works in a chat, for `picks`.
+    pub fn remember_shown(&self, works: &[(Id, &str)]) -> Result<()> {
+        curator::remember_shown(&self.conn, works)
+    }
+
+    /// What agents put forward, newest first, with when each was played after.
+    pub fn picks(&self, limit: u32) -> Result<Vec<Pick>> {
+        curator::picks(&self.conn, &*self.volumes, limit)
+    }
+
+    /// The people in a role with what the owner has seen of them; see `insights::people`.
+    pub fn people(
+        &self,
+        role: &str,
+        by: PeopleOrder,
+        min_works: u32,
+        limit: u32,
+    ) -> Result<Vec<PersonStat>> {
+        insights::people(&self.conn, &*self.volumes, role, by, min_works, limit)
+    }
+
+    /// Leads for a curator; see `insights::Leads`.
+    pub fn leads(&self) -> Result<Leads> {
+        insights::leads(&self.conn, &*self.volumes)
+    }
+
+    /// What at least two of `ids` share; see `insights::threads`.
+    pub fn threads(&self, ids: &[Id]) -> Result<Vec<Thread>> {
+        insights::threads(&self.conn, ids)
     }
 
     pub fn shelf(&self, shelf: Shelf, limit: u32) -> Result<Vec<ItemSummary>> {
@@ -449,12 +575,15 @@ impl Library {
         query::needs_review(&self.conn, &*self.volumes)
     }
 
+    /// Taking the mark off may let go of a work the owner does not have (`hold::settle`).
     pub fn set_watched(&self, id: Id, watched: bool) -> Result<()> {
-        query::set_watched(&self.conn, id, watched)
+        query::set_watched(&self.conn, id, watched)?;
+        hold::settle(&self.conn, &self.image_dir(), id)
     }
 
     pub fn set_loved(&self, id: Id, loved: bool) -> Result<()> {
-        query::set_loved(&self.conn, id, loved)
+        query::set_loved(&self.conn, id, loved)?;
+        hold::settle(&self.conn, &self.image_dir(), id)
     }
 
     pub fn history(&self, limit: u32) -> Result<Vec<HistoryEntry>> {
@@ -478,13 +607,14 @@ impl Library {
         sync::set_service_enabled(&self.conn, service, on)
     }
 
-    /// `None` forgets the service: its facts, scores, films, state, `wanted` rows and any
-    /// sign-in go.
+    /// `None` forgets the service: its facts, scores, films, state and any sign-in go, and the
+    /// works only its watchlist held.
     pub fn set_service_username(&self, service: &str, username: Option<&str>) -> Result<()> {
         sync::set_service_username(&self.conn, service, username)?;
         if username.is_none() {
             self.secrets.set(service, None)?;
         }
+        self.prune()?;
         Ok(())
     }
 
@@ -545,7 +675,8 @@ impl Library {
     }
 
     /// Snapshot replaces the service's facts, then reads `Since(None)` at once; Since adds and
-    /// updates. Without a TMDB key, films are not searched and no wanted rows are made.
+    /// updates. Without a TMDB key, films are not searched and no rows are made for the films on
+    /// its watchlist the owner does not have.
     pub fn sync_activity(
         &self,
         svc: &dyn Service,
@@ -568,7 +699,12 @@ impl Library {
         let tmdb = tmdb
             .as_ref()
             .map(|t| (t as &dyn MetadataProvider, images.as_path()));
-        sync::sync(&self.conn, svc, &account, input, &*self.http, tmdb, on)
+        let report = sync::sync(&self.conn, svc, &account, input, &*self.http, tmdb, on)?;
+        // The films that left its watchlist and nothing else holds go.
+        for id in self.prune()? {
+            on(id);
+        }
+        Ok(report)
     }
 
     /// Fetches TMDB's details of works that are getting old again, at most about `budget`

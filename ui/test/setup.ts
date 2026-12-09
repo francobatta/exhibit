@@ -45,6 +45,8 @@ Element.prototype.scrollTo = function (this: Element, a?: ScrollToOptions | numb
   this.dispatchEvent(new Event("scroll"));
 } as Element["scrollTo"];
 Object.defineProperty(navigator, "getGamepads", { configurable: true, value: () => [] });
+// happy-dom lays nothing out and leaves offsetParent undefined; a browser gives null at the top.
+Object.defineProperty(HTMLElement.prototype, "offsetParent", { configurable: true, get: () => null });
 // Motion in tests is instant (durations are zero above); code-driven scrolls follow the same rule
 // by seeing the owner's reduced-motion preference, so a spring-driven slide lands at once.
 {

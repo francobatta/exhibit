@@ -119,10 +119,11 @@ type GroupHandle = PrimitiveHandle<typeof focusGroup>;
 const GroupContext = createContext<GroupHandle | null>(null);
 const ScopeContext = createContext<{ fallback: () => HTMLElement | undefined } | null>(null);
 
-function stopOf(group: GroupHandle): HTMLElement | undefined {
+/** Where focus lands in a group as a screen opens: `first` (its `entry` until it has been visited), else its remembered item, else its first. */
+function stopOf(group: GroupHandle, first: string | undefined): HTMLElement | undefined {
   const items = group.api.roving.items();
   const stop = group.instance.get().stop;
-  return (items.find((i) => i.key === stop) ?? items[0])?.el;
+  return (items.find((i) => i.key === first) ?? items.find((i) => i.key === stop) ?? items[0])?.el;
 }
 
 function centre(b: Box): [number, number] {
@@ -232,7 +233,7 @@ export function FocusGroup({
         id,
         el: root.current!,
         enter: (from, dir) => enter(group, visited.current && remember, from, dir, entry),
-        stop: () => stopOf(group),
+        stop: () => stopOf(group, visited.current ? undefined : entry),
         items: () => group.api.roving.items().map((i) => i.el),
         onEdge: (dir) => edge.current?.(dir),
         reveals,

@@ -61,7 +61,9 @@ import {
   useFullscreen,
   useImportServiceExport,
   useJobStatus,
+  useCacheStatus,
   useServices,
+  useSetCache,
   useSetServiceEnabled,
   useStatus,
   useTools,
@@ -274,6 +276,7 @@ function LibraryRoom({ sources, tools }: { sources: Source[]; tools: ToolStatus[
     <>
       <Folders sources={sources} />
       <Tools tools={tools} />
+      <Lookups />
     </>
   );
 }
@@ -332,6 +335,50 @@ function Folders({ sources }: { sources: Source[] }) {
         </FocusButton>
       </FocusGroup>
       {browser}
+    </Group>
+  );
+}
+
+/** The sizes the cache of TMDB's answers can be held to, in MB. */
+const CACHE_SIZES = [100, 200, 500, 1024];
+
+/** A cache size as the owner reads it: "200 MB", "1 GB". */
+function megabytes(mb: number): string {
+  const nf = new Intl.NumberFormat(language(), { maximumFractionDigits: 1 });
+  return mb >= 1024 ? `${nf.format(mb / 1024)} GB` : `${nf.format(mb)} MB`;
+}
+
+/**
+ * What Exhibit keeps of TMDB's answers about works the owner does not have (searches, people,
+ * artwork), so it does not ask again: how full it is, the size it is held to, and Clear. The
+ * library's own works are never counted in it.
+ */
+function Lookups() {
+  const t = useT();
+  const status = useCacheStatus().data;
+  const set = useSetCache();
+  if (status === undefined) return null;
+  const sizes = CACHE_SIZES.includes(status.limit_mb) ? CACHE_SIZES : [...CACHE_SIZES, status.limit_mb].sort((a, b) => a - b);
+  const run = (mb: number | null) => set.mutateAsync({ mb }).catch((e: unknown) => toast(plain(e)));
+  return (
+    <Group title={t("settings.lookups")} note={t("settings.lookupsNote")}>
+      <Choices
+        id="lookups"
+        label={t("settings.lookupsSize")}
+        options={sizes.map((mb) => ({ value: String(mb), label: megabytes(mb) }))}
+        value={String(status.limit_mb)}
+        onChoose={(v) => void run(Number(v))}
+      />
+      <div className="flex items-center gap-8">
+        <p className={cn(line, "flex-1")}>
+          {t("settings.lookupsUsed", { used: megabytes(Math.ceil(status.bytes / 2 ** 20)), limit: megabytes(status.limit_mb) })}
+        </p>
+        <FocusGroup id="lookups-clear" orientation="horizontal">
+          <FocusButton focusKey="lookups:clear" variant="plain" onSelect={() => void run(null)}>
+            {t("settings.lookupsClear")}
+          </FocusButton>
+        </FocusGroup>
+      </div>
     </Group>
   );
 }

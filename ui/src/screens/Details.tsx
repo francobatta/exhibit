@@ -21,6 +21,7 @@ import { FocusGroup, useFocusItem, useInputMode } from "@/focus/react";
 import { t, useT } from "@/i18n";
 import {
   imageUrl,
+  isApiError,
   plain,
   type CastMember,
   type Id,
@@ -39,16 +40,28 @@ import {
 import { EXHIBIT, bytes, clock, facts, initials, languageName, listed, loggedLine, resolution, serviceName, shortDay, votesText } from "@/lib/format";
 import { soundMark } from "@/lib/marks";
 import { focusSpring, glideScroll, numberToken, remPx, rems, stopGlide } from "@/lib/motion";
-import { useActionContext } from "@/lib/actions";
-import { useCast, useItem, useItemSources, useServices, useSimilar } from "@/lib/queries";
+import { useActionContext, workOf } from "@/lib/actions";
+import { useCast, useItem, useItemSources, useSeedRoom, useServices, useSimilar } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { openAsk, useNav } from "@/nav/stack";
+import { turnIntoRoom } from "@/nav/turn";
 
 export function Details({ id }: { id: Id }) {
   const t = useT();
   const query = useItem(id);
+  // A work kept only because something held it goes when the last hold is taken off (here, or by
+  // an agent): its Details turn back into its room, which can hold it again.
+  const gone = isApiError(query.error) && query.error.kind === "not_found" ? query.data : undefined;
+  const work = gone === undefined || gone.in_library ? null : workOf(gone);
+  const seed = useSeedRoom();
+  useEffect(() => {
+    if (gone === undefined || work === null) return;
+    seed(gone, work);
+    turnIntoRoom(id, work);
+  }, [id, work?.kind, work?.tmdb_id]);
   if (query.isPending) return <Loading />;
-  if (query.isError) {
+  // While it turns, the record stays as it was, so nothing flashes.
+  if (query.isError && work === null) {
     return (
       <ErrorState
         message={plain(query.error)}
@@ -57,7 +70,7 @@ export function Details({ id }: { id: Id }) {
       />
     );
   }
-  return <Shown detail={query.data} />;
+  return <Shown detail={query.data!} />;
 }
 
 function Shown({ detail }: { detail: ItemDetail }) {
@@ -219,7 +232,14 @@ function Shown({ detail }: { detail: ItemDetail }) {
         >
           <div className="flex max-w-measure-hero flex-col gap-5">
             <Laurels awards={detail.awards} services={services} />
-            <Placard item={item} detail={detail} size="hero" full more={[facts(item.genres), crewLine(item.people)]} />
+            <Placard
+              item={item}
+              detail={detail}
+              size="hero"
+              full
+              // A work the owner does not have names its cast, as its room does, so the two match.
+              more={[facts(item.genres), crewLine(item.people), detail.in_library ? "" : castLine(item.people)]}
+            />
             <Cues
               id="details-cues"
               prefix="action"
@@ -309,7 +329,14 @@ function because(links: Link[]): string {
 }
 
 /** "Written by …, Photographed by …, Music by …": the crew kept beyond the director. */
-function crewLine(people: Person[]): string {
+/** "With …": the first few of the cast, for a work the owner does not have. */
+export function castLine(people: Person[]): string {
+  const names = people.filter((p) => p.role === "cast").slice(0, CAST_NAMED).map((p) => p.name);
+  return names.length === 0 ? "" : t("work.with", { names: listed(names) });
+}
+const CAST_NAMED = 4;
+
+export function crewLine(people: Person[]): string {
   const roles = ["writer", "cinematographer", "composer", "editor"] as const;
   return facts(
     roles.map((role) => {

@@ -43,6 +43,10 @@ pub struct Activity {
     pub loved: bool,
     pub watched_choice: Option<bool>,
     pub loved_choice: Option<bool>,
+    /// On the owner's watchlist: their own choice if made, else a switched-on service has it
+    /// there. Watched or not; shelves and filters list only the unwatched.
+    pub on_watchlist: bool,
+    pub want_choice: Option<bool>,
     pub ratings: Vec<Sourced<RatingFact>>,
     pub reviews: Vec<Sourced<ReviewFact>>,
     /// Exhibit's own watch is here as the service `exhibit`, on the day it was last played.
@@ -84,20 +88,27 @@ pub(crate) fn logged_sql(item: &str) -> String {
     from_a_service(item, "watch")
 }
 
-/// Whether the work is on the owner's watchlist: a switched-on service has it there and it is
-/// not watched (`watched` is the work's merged watched state as SQL).
+/// Whether the work is on the owner's watchlist and not watched (`watched` is the work's merged
+/// watched state as SQL): the owner's own choice if made, else a switched-on service has it there.
 pub(crate) fn on_watchlist_sql(item: &str, watched: &str) -> String {
+    format!("({} AND NOT {watched})", wanted_sql(item))
+}
+
+/// On the owner's watchlist, watched or not.
+pub(crate) fn wanted_sql(item: &str) -> String {
     format!(
-        "({} AND NOT {watched})",
+        "coalesce({item}.want_choice, {})",
         from_a_service(item, "watchlisted")
     )
 }
 
-/// The day the newest switched-on service put the work on its watchlist.
+/// When the work went on the watchlist: the owner's own day, else the newest switched-on
+/// service's.
 pub(crate) fn watchlisted_on_sql(item: &str) -> String {
     format!(
-        "(SELECT max(sf.on_day) FROM {FACTS} \
-         WHERE sf.kind = {item}.kind AND sf.tmdb_id = {item}.tmdb_id AND sf.fact = 'watchlisted')"
+        "coalesce(CASE WHEN {item}.want_choice = 1 THEN {item}.want_at END, \
+         (SELECT max(sf.on_day) FROM {FACTS} \
+          WHERE sf.kind = {item}.kind AND sf.tmdb_id = {item}.tmdb_id AND sf.fact = 'watchlisted'))"
     )
 }
 
@@ -115,7 +126,7 @@ pub(crate) fn my_rating_sql(item: &str) -> String {
 const FACTS: &str =
     "service_facts sf JOIN service_state ss ON ss.service = sf.service AND ss.enabled = 1";
 
-fn from_a_service(item: &str, fact: &str) -> String {
+pub(crate) fn from_a_service(item: &str, fact: &str) -> String {
     format!(
         "EXISTS (SELECT 1 FROM {FACTS} \
          WHERE sf.kind = {item}.kind AND sf.tmdb_id = {item}.tmdb_id AND sf.fact = '{fact}')"
@@ -130,17 +141,19 @@ pub(crate) fn of_item(c: &Connection, id: Id) -> Result<Option<Activity>> {
             "WITH RECURSIVE d(id) AS (SELECT ?1 UNION ALL \
                  SELECT i.id FROM items i JOIN d ON i.parent_id = d.id) \
              SELECT i.kind, i.tmdb_id, i.watched_choice, i.loved_choice, \
-               CASE WHEN i.kind IN ('show', 'season') THEN \
+               CASE WHEN i.kind IN ('show', 'season') AND EXISTS (SELECT 1 FROM d \
+                 JOIN files f ON f.item_id = d.id) THEN \
                  (SELECT count(*) > 0 AND sum({episode_watched}) = count(*) FROM d \
                   JOIN items e ON e.id = d.id AND e.kind = 'episode' \
                   LEFT JOIN play_state q ON q.item_id = e.id \
                   WHERE EXISTS (SELECT 1 FROM files f WHERE f.item_id = e.id)) \
                ELSE {watched} END, \
-               {loved}, coalesce(p.watched, 0), p.last_played_at \
+               {loved}, coalesce(p.watched, 0), p.last_played_at, i.want_choice, {wanted} \
              FROM items i LEFT JOIN play_state p ON p.item_id = i.id WHERE i.id = ?1",
             episode_watched = watched_sql("e", "q"),
             watched = watched_sql("i", "p"),
             loved = loved_sql("i"),
+            wanted = wanted_sql("i"),
         ))?
         .query_row([id], |r| {
             Ok((
@@ -151,6 +164,8 @@ pub(crate) fn of_item(c: &Connection, id: Id) -> Result<Option<Activity>> {
                     loved_choice: r.get(3)?,
                     watched: r.get::<_, Option<bool>>(4)?.unwrap_or(false),
                     loved: r.get(5)?,
+                    want_choice: r.get(8)?,
+                    on_watchlist: r.get(9)?,
                     ..Default::default()
                 },
                 r.get::<_, bool>(6)?,
