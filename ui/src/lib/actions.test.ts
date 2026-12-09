@@ -77,6 +77,7 @@ function context() {
     play: mock(async (_v: { id: number; resume: boolean }): Promise<unknown> => undefined),
     setWatched: mock(async (_v: { id: number; watched: boolean }): Promise<unknown> => undefined),
     setLoved: mock(async (_v: { id: number; loved: boolean }): Promise<unknown> => undefined),
+    setWanted: mock(async (_v: { id: number; on: boolean }): Promise<unknown> => undefined),
     moveToOther: mock(async (_v: { id: number }): Promise<unknown> => undefined),
     open: mock((_item: unknown) => {}),
     fix: mock((_item: unknown) => {}),
@@ -178,10 +179,13 @@ describe("a film the owner does not have", () => {
     const ids = itemActions(wanted).map((a) => a.id);
     expect(ids).not.toContain("play");
     expect(ids).not.toContain("other");
-    expect(mainAction(detail({ files: [], available: false }, { kind: "movie" })).id).toBe("details");
-    // A show keeps its files on its episodes: it is no wanted film.
+    expect(mainAction(detail({ files: [], available: false, in_library: false }, { kind: "movie" })).id).toBe("details");
+    // A show keeps its files on its episodes: one the owner has can play.
     expect(mainAction(detail({ files: [] }, { kind: "show" })).id).toBe("details");
     expect(itemActions(detail({ files: [] }, { kind: "show" }))[0]!.id).toBe("play");
+    // One the owner does not have cannot, and goes back on the watchlist from its record.
+    const held = detail({ files: [], available: false, in_library: false }, { kind: "show", tmdb_id: 1399 });
+    expect(itemActions(held).map((a) => a.id)).toEqual(["details", "watched", "love", "want", "fix"]);
     const ctx = context();
     runMain(wanted, ctx);
     expect(ctx.open).toHaveBeenCalledWith(wanted);

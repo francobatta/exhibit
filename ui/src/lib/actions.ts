@@ -8,10 +8,10 @@ import { confirm, type ConfirmRequest } from "@/components/Dialog";
 import { openMatchPicker } from "@/components/MatchPicker";
 import { toast } from "@/components/ui/toast";
 import { leaveAsk, useNav } from "@/nav/stack";
-import { plain, type Id, type ItemDetail, type ItemSummary, type ServiceView } from "./api";
+import { plain, type Id, type ItemDetail, type ItemSummary, type ServiceView, type WorkRef } from "./api";
 import { clock, episodeLabel, titleOf } from "./format";
 import { usePlayback } from "./playback";
-import { useMoveToOther, useOfflineDrive, useSetLoved, useSetWatched } from "./queries";
+import { useMoveToOther, useOfflineDrive, useSetLoved, useSetWanted, useSetWatched } from "./queries";
 
 export type ActionId =
   | "play"
@@ -21,6 +21,8 @@ export type ActionId =
   | "unwatched"
   | "love"
   | "unlove"
+  | "want"
+  | "unwant"
   | "details"
   | "fix"
   | "other";
@@ -62,9 +64,16 @@ export function facetsOf(item: ActionItem) {
       inProgress: play !== null && !play.watched && play.position_s > 0,
       resumeAt: play !== null && play.position_s > 0 ? play.position_s : null,
       matchState: item.item.match_state,
-      // A show keeps its files on its episodes; only a film with none is one the owner does not have.
-      wanted: item.item.kind === "movie" && item.files.length === 0,
-      seen: seenOf(item.children.length > 0 && item.children.every((c) => c.watched), item.children.some((c) => c.watched || (c.progress ?? 0) > 0)),
+      // Kept only because something holds it: the owner does not have it.
+      wanted: !item.in_library && (item.item.kind === "movie" || item.item.kind === "show"),
+      // On the watchlist by the owner's choice, else a service's, watched or not.
+      listed: item.activity.want_choice ?? item.activity.watchlisted_by.length > 0,
+      work: workOf(item),
+      // A show the owner does not have has no episodes: it is watched or not as a whole.
+      seen:
+        item.children.length === 0
+          ? seenOf(item.activity.watched, item.activity.watched)
+          : seenOf(item.children.every((c) => c.watched), item.children.some((c) => c.watched || (c.progress ?? 0) > 0)),
     };
   }
   return {
@@ -78,8 +87,16 @@ export function facetsOf(item: ActionItem) {
     resumeAt: null,
     matchState: item.match_state,
     wanted: item.in_library === false,
+    listed: null,
+    work: null,
     seen: seenOf(item.watched, (item.progress ?? 0) > 0),
   };
+}
+
+/** The work on TMDB a record is of, when it is a matched film or show. */
+export function workOf(d: ItemDetail): WorkRef | null {
+  const { kind, tmdb_id } = d.item;
+  return (kind === "movie" || kind === "show") && tmdb_id !== null ? { kind, tmdb_id } : null;
 }
 
 /** How much of a show or season has been watched: none of it, some, or all. */
@@ -128,10 +145,13 @@ export function itemActions(item: ActionItem): Action[] {
     );
   }
   list.push(f.loved ? { id: "unlove", label: t("actions.unlove") } : { id: "love", label: t("actions.love") });
+  if (f.listed !== null) {
+    list.push(f.listed ? { id: "unwant", label: t("actions.unwant") } : { id: "want", label: t("actions.want") });
+  }
   if (f.kind === "movie" || f.kind === "show" || f.kind === "other") {
     list.push({ id: "fix", label: t("actions.fix") });
   }
-  if ((f.kind === "movie" && !f.wanted) || f.kind === "show") list.push({ id: "other", label: t("actions.other") });
+  if ((f.kind === "movie" || f.kind === "show") && !f.wanted) list.push({ id: "other", label: t("actions.other") });
   return list;
 }
 
@@ -163,6 +183,7 @@ export interface ActionContext {
   play(v: { id: Id; resume: boolean }): Promise<unknown>;
   setWatched(v: { id: Id; watched: boolean }): Promise<unknown>;
   setLoved(v: { id: Id; loved: boolean }): Promise<unknown>;
+  setWanted(v: { id: Id; on: boolean }): Promise<unknown>;
   moveToOther(v: { id: Id }): Promise<unknown>;
   /** Opens the details (or show) screen. */
   open(item: ActionItem): void;
@@ -198,6 +219,10 @@ export async function runAction(action: Action, item: ActionItem, ctx: ActionCon
       case "unlove":
         await ctx.setLoved({ id, loved: action.id === "love" });
         return;
+      case "want":
+      case "unwant":
+        await ctx.setWanted({ id, on: action.id === "want" });
+        return;
       case "details":
         ctx.open(item);
         return;
@@ -227,6 +252,7 @@ export function useActionContext(): ActionContext {
   const start = usePlayback((s) => s.start);
   const watched = useSetWatched();
   const loved = useSetLoved();
+  const wanted = useSetWanted();
   const other = useMoveToOther();
   const push = useNav((s) => s.push);
   const driveOf = useOfflineDrive();
@@ -235,10 +261,12 @@ export function useActionContext(): ActionContext {
       play: ({ id, resume }) => start(id, resume),
       setWatched: watched.mutateAsync,
       setLoved: loved.mutateAsync,
+      setWanted: wanted.mutateAsync,
       moveToOther: other.mutateAsync,
       open: (item) => {
         const f = facetsOf(item);
-        leaveAsk(() => push({ screen: f.kind === "show" ? "show" : "details", id: f.id }));
+        // A show the owner does not have has no seasons to show: its Details are its room.
+        leaveAsk(() => push({ screen: f.kind === "show" && !f.wanted ? "show" : "details", id: f.id }));
       },
       fix: (item) => openMatchPicker(facetsOf(item).id),
       confirm,
@@ -250,7 +278,7 @@ export function useActionContext(): ActionContext {
         );
       },
     }),
-    [start, watched.mutateAsync, loved.mutateAsync, other.mutateAsync, push, driveOf],
+    [start, watched.mutateAsync, loved.mutateAsync, wanted.mutateAsync, other.mutateAsync, push, driveOf],
   );
 }
 

@@ -116,7 +116,16 @@ The project has failed, even if it works, when:
   one request. They feed the keyword and people filters, search by crew, and `similar`: the works
   in the library most like one, scored offline from TMDB's recommendation either way, shared
   director and writer, keywords weighted by how few works share them, the rest of the crew and
-  cast, and a little for genre, each result saying what links it.
+  cast, and a little for genre, each result saying what links it. It is library-only (owner, 2026-12).
+- **Works beyond the library** (owner, 2026-12): any film, show or person on TMDB can be looked up,
+  by the owner in Ask or by an agent. A work with no file keeps a row only while something holds it:
+  a mark of the owner's (watchlist, watched, loved), any service's watchlist, an exhibition, the
+  spotlight, or a play in the history; once nothing holds it, it goes. A "no" is kept only where a
+  service says yes. There is one watchlist, meaning "to watch". Exhibitions mix owned and not owned
+  freely, zero owned included; the spotlight stays owned-only. A person's view comes later.
+- **TMDB cache:** what is looked up about works the owner does not have is kept in a cache whose
+  size the owner sets (200 MB by default), the least recently used going first; owned works and
+  artwork in use are never counted or evicted.
 
 ## 8. Playback
 
@@ -167,13 +176,17 @@ the artwork and from the lamp, one warm white at every hour (owner, 2026-12: not
 - **Show:** seasons and episodes, the next unwatched episode focused on entry.
 - **Details:** the full placard (with the crew beyond the director), Reception, Your review, the
   cast, More like this (each with its strongest link: "Also by Brian De Palma"), History, file
-  details, versions, and play or resume, watched, loved, fix match.
+  details, versions, and play or resume, watched, loved, the watchlist, fix match. A work the owner
+  does not have opens as its room: Details' first movement alone, unlit, with watched, loved and the
+  watchlist, focus on the watchlist. A mark turns the room into Details in place, and losing its last
+  hold turns it back, focus kept (owner, 2026-12).
 - **Hero placard:** the title alone; the story (byline "director, year" over the description)
   beside the verdicts as large figures with their marks beneath; the file in two quiet lines
   (runtime, state, marks; then "English and 2 other languages, 19 subtitles"). Stacks where narrow.
 - **Needs review**, **Ask** (one button from anywhere, on-screen keyboard with a pad; plain search
-  until stage 4), **First run** (add a folder, offer to download missing tools, MDBList sign-in, then the AI agent).
-- **Settings:** one screen, in four rooms down a rail (owner, 2026-12): Library (folders, tools),
+  until stage 4; under the library's band, "Not in your library" from TMDB, unlit, each opening its
+  room), **First run** (add a folder, offer to download missing tools, MDBList sign-in, then the AI agent).
+- **Settings:** one screen, in four rooms down a rail (owner, 2026-12): Library (folders, tools, the TMDB cache's size),
   Services (TMDB, then each service), AI agents (Claude, ChatGPT, another agent, agent key),
   Display (language, dates, full screen, intro). The rail is the rooms' names alone, and a room
   opens on its controls with no lede: a line stays only where the controls would mislead without it

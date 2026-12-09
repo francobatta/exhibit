@@ -144,7 +144,7 @@ describe("verdicts", () => {
   });
 
   test("a film with no file says it is not in the library, not its runtime", () => {
-    const wanted = detail({ files: [], available: false });
+    const wanted = detail({ files: [], available: false, in_library: false });
     expect(placardLines(wanted.item, wanted).facts).toBe("Not in your library");
     expect(placardLines(wanted.item, wanted).languages).toBeNull();
     expect(placardLines(summary({ in_library: false, available: false, height: null, width: null })).facts).toBe("Not in your library");

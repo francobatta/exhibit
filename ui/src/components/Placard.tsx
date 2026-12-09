@@ -100,7 +100,8 @@ const isSummary = (item: ItemSummary | Item): item is ItemSummary => "available"
 const yearOf = (y: number | null | undefined) => (typeof y === "number" && y > 0 ? String(y) : null);
 
 /** The placard's text, from whatever is known: a summary, an item, a detail. */
-export function placardLines(item: ItemSummary | Item, detail?: ItemDetail): PlacardLines {
+/** `absent`: a work the owner does not have, shown with no record of its own (its room). */
+export function placardLines(item: ItemSummary | Item, detail?: ItemDetail, absent = false): PlacardLines {
   const full = detail?.item ?? (isSummary(item) ? null : item);
   const summary = isSummary(item) ? item : null;
   const kind = full?.kind ?? item.kind;
@@ -135,8 +136,8 @@ export function placardLines(item: ItemSummary | Item, detail?: ItemDetail): Pla
     }
   }
   const available = detail?.available ?? summary?.available ?? true;
-  // A film on the owner's watchlist that they do not have: it has no runtime or format to speak of.
-  const absent = kind === "movie" && (detail ? detail.files.length === 0 : summary?.in_library === false);
+  // A work the owner does not have: it has no runtime or format to speak of.
+  absent ||= (kind === "movie" || kind === "show") && (detail ? !detail.in_library : summary?.in_library === false);
   // A show has no runtime or picture of its own; it says how many seasons it has.
   const seasons = kind === "show" && detail ? detail.children.filter((c) => c.kind === "season").length : 0;
 
@@ -219,6 +220,8 @@ function Figure({ value, caption, ...data }: { value: ReactNode; caption: ReactN
 export interface PlacardProps {
   item: ItemSummary | Item;
   detail?: ItemDetail;
+  /** A work the owner does not have, shown with no record of its own (its room). */
+  absent?: boolean;
   /** `hero` on Home and Details, over the backdrop; `panel` beside a wall. */
   size: "hero" | "panel";
   /** Further lines after the facts, in the same voice (the cast, the genres). Empty ones are left out. */
@@ -239,9 +242,9 @@ export interface PlacardProps {
   className?: string;
 }
 
-export function Placard({ item, detail, size, more = [], full = false, hold: holdProp, holdVerdicts = false, className }: PlacardProps) {
+export function Placard({ item, detail, absent, size, more = [], full = false, hold: holdProp, holdVerdicts = false, className }: PlacardProps) {
   const t = useT();
-  const lines = placardLines(item, detail);
+  const lines = placardLines(item, detail, absent);
   const name = splitTitle(lines.title);
   const after = more.filter((l) => l !== "");
   const hero = size === "hero";

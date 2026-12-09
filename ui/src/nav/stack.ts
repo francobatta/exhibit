@@ -26,6 +26,8 @@ export type Route =
   | { screen: "spotlight"; kind: WallKind }
   | { screen: "show"; id: Id }
   | { screen: "details"; id: Id }
+  /** A work on TMDB Exhibit holds no row for: its room, until a mark makes it one (then Details). */
+  | { screen: "work"; kind: "movie" | "show"; tmdb_id: number }
   | { screen: "review" }
   | { screen: "settings"; part?: SettingsPart }
   | { screen: "firstRun" };

@@ -19,37 +19,15 @@ import { leaveAsk } from "@/nav/stack";
 import { Dialog } from "./Dialog";
 import { Lamp } from "./Lamp";
 import { Shelf } from "./Shelf";
+import { looseWork } from "./Work";
 import { TextField } from "./TextField";
 import { Button } from "./ui/button";
 import { toast } from "./ui/toast";
 import { Toggle } from "./ui/toggle";
 
 /** A candidate hung as a work: its cached poster, else a typographic poster of its title. Its id is its place in the list. */
-export function candidateWork(c: Candidate, index: number): ItemSummary {
-  return {
-    id: index,
-    kind: c.kind,
-    title: candidateTitle(c),
-    year: c.year,
-    season: null,
-    episode: null,
-    show_title: null,
-    poster: c.poster,
-    backdrop: null,
-    runtime_min: null,
-    width: null,
-    height: null,
-    hdr: null,
-    watched: false,
-    progress: null,
-    loved: false,
-    available: true,
-    match_state: "matched",
-    genres: [],
-    path: null,
-    in_library: true,
-  };
-}
+export const candidateWork = (c: Candidate, index: number): ItemSummary =>
+  looseWork(index, { kind: c.kind, title: candidateTitle(c), year: c.year, poster: c.poster });
 
 /** A candidate's title in the window's language, when the search that found it said it. */
 export const candidateTitle = (c: Candidate): string => c.titles?.[language()] ?? c.title;

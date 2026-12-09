@@ -1,7 +1,7 @@
-// A work's state looks the same on every screen: a heart for loved, an eye for watched (Lucide,
-// shadcn's icon set). The icon fills when the state holds: by `on`, or inside a pressed toggle.
+// A work's state looks the same on every screen: a heart for loved, an eye for watched, a ribbon
+// for the watchlist (Lucide, shadcn's icon set). The icon fills when the state holds: by `on`, or inside a pressed toggle.
 
-import { Eye, Heart, type LucideProps } from "lucide-react";
+import { Bookmark, Eye, Heart, type LucideProps } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type StateIconProps = Omit<LucideProps, "ref"> & { on?: boolean };
@@ -11,6 +11,16 @@ const line = "shrink-0 [stroke-width:var(--icon-stroke)]";
 export function LovedIcon({ on = false, className, ...props }: StateIconProps) {
   return (
     <Heart
+      aria-hidden
+      className={cn(line, "in-data-pressed:fill-current", on && "fill-current", className)}
+      {...props}
+    />
+  );
+}
+
+export function WatchlistIcon({ on = false, className, ...props }: StateIconProps) {
+  return (
+    <Bookmark
       aria-hidden
       className={cn(line, "in-data-pressed:fill-current", on && "fill-current", className)}
       {...props}

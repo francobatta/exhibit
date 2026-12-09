@@ -57,5 +57,11 @@
     "addAgainShort": "Agregar otra vez",
     "fetching": "La página de descarga está abierta en tu navegador. Instala {{app}} y regresa aquí.",
     "addedMark": "Agregado"
+  },
+  "cues": {
+    "list": "Agregar a tu lista por ver"
+  },
+  "actions": {
+    "want": "Agregar a la lista por ver"
   }
 }

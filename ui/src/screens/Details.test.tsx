@@ -219,7 +219,7 @@ test("history says when the owner's choice overrides a service's watch", async (
 test("a_film_not_in_the_library_has_no_play_cue", async () => {
   tauri.handle("status", () => status(true));
   tauri.handle("services", () => [service()]);
-  tauri.handle("item", () => detail({ files: [], available: false }, { id: 7 }));
+  tauri.handle("item", () => detail({ files: [], available: false, in_library: false }, { id: 7 }));
   screens({ screen: "details", id: 7 });
   await settle();
   expect(document.querySelector("[data-focus-key='action:main']")).toBeNull();

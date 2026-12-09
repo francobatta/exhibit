@@ -34,6 +34,33 @@ export interface WorkProps {
   mark?: string;
 }
 
+/**
+ * A work with no record of its own hung as one (a match candidate, a work found on TMDB): its
+ * id is its place in its list, the rest as `over` says, else bare.
+ */
+export function looseWork(index: number, w: Pick<ItemSummary, "kind" | "title" | "year" | "poster"> & Partial<ItemSummary>): ItemSummary {
+  return {
+    season: null,
+    episode: null,
+    show_title: null,
+    backdrop: null,
+    runtime_min: null,
+    width: null,
+    height: null,
+    hdr: null,
+    watched: false,
+    progress: null,
+    loved: false,
+    available: true,
+    match_state: "matched",
+    genres: [],
+    path: null,
+    in_library: true,
+    ...w,
+    id: index,
+  };
+}
+
 /** A film on the owner's watchlist that they do not have: no file, so never offline either. */
 const isWanted = (item: ItemSummary) => item.in_library === false;
 
