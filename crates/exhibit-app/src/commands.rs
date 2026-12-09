@@ -4,9 +4,12 @@
 
 use std::path::{Path, PathBuf};
 
+use exhibit_core::cache::CacheStatus;
+use exhibit_core::catalogue::{FindQuery, Findings, WorkView};
 use exhibit_core::curator::Spotlight;
 use exhibit_core::exhibition::Exhibition;
 use exhibit_core::filter::Facets;
+use exhibit_core::hold::{Target, WorkRef};
 use exhibit_core::identify::IdentifyScope;
 use exhibit_core::model::{Candidate, CastMember, Id, ItemKind, Source};
 use exhibit_core::query::{HistoryEntry, ItemDetail, ItemSummary, SearchQuery, Shelf};
@@ -124,6 +127,55 @@ pub fn move_to_other(state: State<'_, AppState>, id: Id) -> ApiResult<()> {
     state.lib().move_to_other(id)?;
     state.changed.notify();
     Ok(())
+}
+
+/// Films, shows and people on TMDB, owned or not; answers come from the cache when it has them.
+#[tauri::command(async)]
+pub fn find(query: FindQuery) -> ApiResult<Findings> {
+    Ok(Library::open_default()?.find(&query)?)
+}
+
+/// A work on TMDB the library holds no row for, as its details screen shows it.
+#[tauri::command(async)]
+pub fn work_view(work: WorkRef) -> ApiResult<WorkView> {
+    Ok(Library::open_default()?.work_view(work)?)
+}
+
+/// The row of a work, made (and held only while something holds it) when it has none: marking a
+/// work the owner does not have as watched or loved goes through here first.
+#[tauri::command(async)]
+pub fn resolve(state: State<'_, AppState>, work: Target) -> ApiResult<Id> {
+    let id = Library::open_default()?.resolve(work)?;
+    state.changed.notify();
+    Ok(id)
+}
+
+/// Puts a work on the watchlist, or takes it off; a work with no file then held by nothing is let
+/// go. Its row's id, if it still has one.
+#[tauri::command(async)]
+pub fn set_wanted(state: State<'_, AppState>, work: Target, on: bool) -> ApiResult<Option<Id>> {
+    let id = Library::open_default()?.set_wanted(work, on)?;
+    state.changed.notify();
+    Ok(id)
+}
+
+#[tauri::command(async)]
+pub fn cache_status(state: State<'_, AppState>) -> ApiResult<CacheStatus> {
+    Ok(state.lib().cache_status()?)
+}
+
+#[tauri::command(async)]
+pub fn set_cache_limit(state: State<'_, AppState>, mb: u32) -> ApiResult<CacheStatus> {
+    let lib = state.lib();
+    lib.set_cache_limit(mb)?;
+    Ok(lib.cache_status()?)
+}
+
+#[tauri::command(async)]
+pub fn clear_cache(state: State<'_, AppState>) -> ApiResult<CacheStatus> {
+    let lib = state.lib();
+    lib.clear_cache()?;
+    Ok(lib.cache_status()?)
 }
 
 #[tauri::command(async)]
