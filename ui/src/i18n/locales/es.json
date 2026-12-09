@@ -458,7 +458,10 @@
     "signOut": "Cerrar sesión en {{service}}",
     "signOutBody": "Las puntuaciones de {{service}} se quitan, solo en Exhibit. Tu cuenta de {{service}} no cambia.",
     "signOutConfirm": "Cerrar sesión",
-    "lookupsLeft_many": "Quedan {{count, number}} consultas hoy."
+    "lookupsLeft_many": "Quedan {{count, number}} consultas hoy.",
+    "roleActivity": "Tu diario, tus calificaciones, tus reseñas y tu lista de pendientes de {{service}}.",
+    "connectedMark": "Conectado",
+    "bringHistoryClose": "Cerrar"
   },
   "activity": {
     "yourRating": "Tu puntuación",
@@ -490,6 +493,27 @@
     "notInLibraryCount_other": "{{count, number}} no están en tu biblioteca",
     "shelf": "Tu lista por ver"
   },
+  "folders": {
+    "films_one": "{{count, number}} película",
+    "films_other": "{{count, number}} películas",
+    "shows_one": "{{count, number}} serie",
+    "shows_other": "{{count, number}} series",
+    "other_one": "{{count, number}} $t(terms.video) más",
+    "other_other": "otros {{count, number}} $t(terms.videos)",
+    "review_one": "{{count, number}} esperando en Por revisar",
+    "review_other": "{{count, number}} esperando en Por revisar",
+    "empty": "Todavía no se encontró nada.",
+    "offline": "La unidad no está conectada.",
+    "scan": "Volver a escanear",
+    "remove": "Quitar de Exhibit",
+    "showAll": "Mostrar las {{count, number}} carpetas",
+    "showFewer": "Mostrar menos carpetas",
+    "scanAll": "Escanear todo",
+    "films_many": "{{count, number}} películas",
+    "shows_many": "{{count, number}} series",
+    "other_many": "otros {{count, number}} $t(terms.videos)",
+    "review_many": "{{count, number}} esperando en Por revisar"
+  },
   "firstRun": {
     "step": "Paso {{at}} de {{of}}",
     "welcome": "Te damos la bienvenida a Exhibit",
@@ -502,12 +526,13 @@
     "toolsBody_one": "Exhibit reproduce tus archivos con mpv y crea miniaturas con ffmpeg, dos programas gratuitos. Este no se encontró en este equipo. Exhibit puede descargar los dos por ti.",
     "toolsBody_many": "Exhibit reproduce tus archivos con mpv y crea miniaturas con ffmpeg, dos programas gratuitos. No se encontraron en este equipo. Exhibit puede descargar los dos por ti.",
     "toolsBody_other": "Exhibit reproduce tus archivos con mpv y crea miniaturas con ffmpeg, dos programas gratuitos. No se encontraron en este equipo. Exhibit puede descargar los dos por ti.",
-    "mpvNeeded": "No se puede reproducir nada hasta que mpv esté aquí.",
     "setToolPath": "Indicar la ruta de {{tool}}",
     "tmdbBody": "Con una clave de TMDB, Exhibit da nombre a tus películas y series y cuelga sus pósteres y fondos.",
     "saveKey": "Guardar la clave",
     "scoresTitle": "Lo que piensan la crítica y el público",
-    "scoresBody": "Inicia sesión en {{service}} para ver las puntuaciones de {{origins}} en tus películas y series."
+    "scoresBody": "Inicia sesión en {{service}} para ver las puntuaciones de {{origins}} en tus películas y series.",
+    "steps": "Preparar Exhibit",
+    "railScores": "Puntuaciones"
   },
   "errors": {
     "unknown": "Algo salió mal.",

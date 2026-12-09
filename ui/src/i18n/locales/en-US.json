@@ -1,5 +1,6 @@
 {
   "terms": {
+    "video": "video",
     "videos": "videos"
   },
   "app": {
@@ -456,7 +457,10 @@
     "limitUntil": "Today's lookups are spent. Exhibit carries on at {{time}}.",
     "signOut": "Sign out of {{service}}",
     "signOutBody": "The scores from {{service}} are removed, in Exhibit only. Your account on {{service}} is untouched.",
-    "signOutConfirm": "Sign out"
+    "signOutConfirm": "Sign out",
+    "roleActivity": "Your diary, ratings, reviews and watchlist from {{service}}.",
+    "connectedMark": "Connected",
+    "bringHistoryClose": "Close"
   },
   "activity": {
     "yourRating": "Your rating",
@@ -486,6 +490,23 @@
     "notInLibraryCount_other": "{{count, number}} not in your library",
     "shelf": "Your watchlist"
   },
+  "folders": {
+    "films_one": "{{count, number}} film",
+    "films_other": "{{count, number}} films",
+    "shows_one": "{{count, number}} show",
+    "shows_other": "{{count, number}} shows",
+    "other_one": "{{count, number}} other video",
+    "other_other": "{{count, number}} other videos",
+    "review_one": "{{count, number}} waiting in Needs review",
+    "review_other": "{{count, number}} waiting in Needs review",
+    "empty": "Nothing found in it yet.",
+    "offline": "Drive is not connected.",
+    "scan": "Scan it again",
+    "remove": "Remove from Exhibit",
+    "showAll": "Show all {{count, number}} folders",
+    "showFewer": "Show fewer folders",
+    "scanAll": "Scan all"
+  },
   "firstRun": {
     "step": "Step {{at}} of {{of}}",
     "welcome": "Welcome to Exhibit",
@@ -497,14 +518,15 @@
     "tools": "Media tools",
     "toolsBody_one": "Exhibit plays your files with mpv and makes thumbnails with ffmpeg, two free programs. This one was not found on this computer. Exhibit can download both for you.",
     "toolsBody_other": "Exhibit plays your files with mpv and makes thumbnails with ffmpeg, two free programs. These were not found on this computer. Exhibit can download both for you.",
-    "mpvNeeded": "Nothing can play until mpv is here.",
     "setToolPath": "Set {{tool}} path",
     "tmdbBody": "With a key from TMDB, Exhibit names your films and shows and hangs their posters and backdrops.",
     "tmdbHow": "The key is free: make an account at themoviedb.org, then copy the API key from your account's settings. You can skip this; Exhibit shows everything under its file names, and the key can be added later in Settings.",
     "saveKey": "Save key",
     "scoresTitle": "What critics and audiences think",
     "scoresBody": "Sign in to {{service}} to see scores from {{origins}} on your films and shows.",
-    "scoresHow": "Scan the code with your phone and approve Exhibit there. {{service}} is free, and Exhibit only reads. You can skip this and sign in later in Settings."
+    "scoresHow": "Scan the code with your phone and approve Exhibit there. {{service}} is free, and Exhibit only reads. You can skip this and sign in later in Settings.",
+    "steps": "Setting up Exhibit",
+    "railScores": "Scores"
   },
   "errors": {
     "unknown": "Something went wrong.",

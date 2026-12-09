@@ -94,7 +94,7 @@ export function SecretForm({
         {saveLabel ?? t("common.save")}
       </FocusButton>
       {removable && isSet && (
-        <FocusButton focusKey={`${focusPrefix}:remove`} onSelect={() => void store(null)} disabled={busy} variant="plain">
+        <FocusButton focusKey={`${focusPrefix}:remove`} onSelect={() => void store(null)} disabled={busy} className="ml-auto">
           {t("common.remove")}
         </FocusButton>
       )}

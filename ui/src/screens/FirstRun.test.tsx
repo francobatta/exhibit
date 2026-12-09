@@ -33,7 +33,7 @@ const heading = () => document.querySelector("h1")?.textContent;
 /** The last step, the AI agent, skipped: first run ends at Home. */
 async function skipAgent() {
   expect(heading()).toBe("Connect Claude or ChatGPT");
-  expect(activeKey()).toBe("first:agent:main");
+  expect(activeKey()).toBe("first:agent:claude");
   await choose("first:agent:skip");
 }
 
@@ -79,7 +79,7 @@ test("a missing tool gets its own step, which can be skipped too", async () => {
   await choose("first:folder:skip");
   expect(heading()).toBe("Media tools");
   expect(document.body.textContent).toContain("Step 2 of 4");
-  expect(document.body.textContent).toContain("mpv plays your files and reads their details. Nothing can play until mpv is here.");
+  expect(document.body.textContent).toContain("Plays your films and shows, and reads their details. Nothing can play until it is here.");
   await choose("first:tools:skip");
   expect(heading()).toBe("TMDB key");
   await choose("first:tmdb:skip");
@@ -99,16 +99,16 @@ test("the tools step leads with the download, shows its progress, and goes on on
 
   const main = () => document.querySelector('[data-focus-key="first:tools:main"]')!;
   expect(activeKey()).toBe("first:tools:main");
-  expect(main().textContent).toBe("Download mpv and ffmpeg");
+  expect(main().textContent).toContain("Download mpv and ffmpeg");
   expect(document.body.textContent).toContain("not by the mpv or FFmpeg projects");
 
   await select();
   // The press shows at once, before the download says anything.
-  expect(main().textContent).toBe("Looking for the latest build");
+  expect(main().textContent).toContain("Looking for the latest build");
   expect(tauri.calls().filter((c) => c.cmd === "download_tools")).toHaveLength(1);
   await act(() => tauri.emit("tools-download", { running: true, step: { step: "downloading", done: 34_000_000, total: 63_000_000 }, outcome: null }));
   await settle();
-  expect(main().textContent).toBe("Downloading, 34 of 63 MB");
+  expect(main().textContent).toContain("Downloading, 34 of 63 MB");
   expect(activeKey()).toBe("first:tools:main");
   // Meanwhile the owner may go on; the download carries on behind.
   expect(document.querySelector('[data-focus-key="first:tools:skip"]')!.textContent).toBe("Continue");
@@ -123,7 +123,7 @@ test("the tools step leads with the download, shows its progress, and goes on on
   expect(main().textContent).toBe("Continue");
   expect(activeKey()).toBe("first:tools:main");
   expect(document.body.textContent).toContain("Downloaded the build of November 11, 2026.");
-  expect(document.body.textContent).toContain("Downloaded by Exhibit, version 1.0, built November 11, 2026");
+  expect(document.querySelector('[aria-label="mpv"]')!.textContent).toContain("Downloaded by Exhibit");
   await choose("first:tools:main");
   expect(heading()).toBe("TMDB key");
 });
@@ -204,14 +204,14 @@ test("the agent step adds Exhibit to Claude with one press, says what to do ther
   await choose("first:folder:skip");
   expect(heading()).toBe("Connect Claude or ChatGPT");
 
-  const main = () => document.querySelector('[data-focus-key="first:agent:main"]')!;
-  expect(main().textContent).toBe("Add to Claude");
+  expect(activeKey()).toBe("first:agent:claude");
+  expect(document.querySelector('[data-focus-key="first:agent:claude"]')!.textContent).toContain("Add Exhibit");
   await select();
   await settle();
   expect(tauri.calls().some((c) => c.cmd === "add_to_claude")).toBe(true);
   expect(document.body.textContent).toContain("Press Install there");
-  expect(activeKey()).toBe("first:agent:main");
-  expect(main().textContent).toBe("Continue");
+  expect(activeKey()).toBe("first:agent:claude");
+  expect(document.querySelector('[data-focus-key="first:agent:main"]')!.textContent).toBe("Continue");
   await choose("first:agent:main");
   expect(useNav.getState().current).toEqual({ screen: "home" });
 });
@@ -227,7 +227,7 @@ test("without Claude, the agent step says where to get it and stays", async () =
   await select();
   await settle();
   expect(document.body.textContent).toContain("claude.ai/download");
-  expect(document.querySelector('[data-focus-key="first:agent:main"]')!.textContent).toBe("Add to Claude again");
+  expect(document.querySelector('[data-focus-key="first:agent:main"]')).toBeNull();
   expect(document.querySelector('[data-focus-key="first:agent:skip"]')).not.toBeNull();
 });
 
@@ -245,7 +245,7 @@ test("the agent step adds Exhibit to ChatGPT with one press, says to restart it,
   expect(document.body.textContent).toContain("Quit ChatGPT and open it again");
   // Focus stays on the button pressed; the main button now goes on.
   expect(activeKey()).toBe("first:agent:chatgpt");
-  expect(document.querySelector('[data-focus-key="first:agent:chatgpt"]')!.textContent).toBe("Add to ChatGPT again");
+  expect(document.querySelector('[data-focus-key="first:agent:chatgpt"]')!.textContent).toContain("Add again");
   expect(document.querySelector('[data-focus-key="first:agent:main"]')!.textContent).toBe("Continue");
   await choose("first:agent:main");
   expect(useNav.getState().current).toEqual({ screen: "home" });

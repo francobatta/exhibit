@@ -185,13 +185,19 @@ the artwork and from the lamp, one warm white at every hour (owner, 2026-12: not
   (runtime, state, marks; then "English and 2 other languages, 19 subtitles"). Stacks where narrow.
 - **Needs review**, **Ask** (one button from anywhere, on-screen keyboard with a pad; plain search
   until stage 4; under the library's band, "Not in your library" from TMDB, unlit, each opening its
-  room), **First run** (add a folder, offer to download missing tools, MDBList sign-in, then the AI agent).
+  room), **First run** (add a folder, offer to download missing tools, MDBList sign-in, then the AI agent):
+  Settings walked in order, its steps down Settings' rail and the same boxes beside them, one main
+  action and Skip; B goes back a step, to where focus was (2026-12).
 - **Settings:** one screen, in four rooms down a rail (owner, 2026-12): Library (folders, tools, the TMDB cache's size),
   Services (TMDB, then each service), AI agents (Claude, ChatGPT, another agent, agent key),
   Display (language, dates, full screen, intro). The rail is the rooms' names alone, and a room
   opens on its controls with no lede: a line stays only where the controls would mislead without it
   (owner, 2026-12). A room fades at its top only once it has scrolled. Focus on a name opens its room; Right or A goes in; Left from a control with
   nothing beside it comes back. Large type and controls throughout; a switch is its whole row.
+  Each tool, app and service stands in a box: its mark, its name and switch, what it needs beneath;
+  a service that is off shows only its head, and Forget or Sign out stands at its last row's end.
+  Buttons are soft filled plates. Folders are tiles (the drive as the mark, the folder's name, what
+  it holds); a tile opens Scan it again and Remove, and past six the rest wait behind "Show all" (2026-12).
 - **Intro:** the lit E spawns, creeps while the library opens, then zooms through its hole onto
   Home; about 1.5 s, silent, any button skips without acting on Home; one switch in Settings.
 

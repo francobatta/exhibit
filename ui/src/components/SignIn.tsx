@@ -7,7 +7,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { FocusButton } from "@/components/FocusButton";
-import { line } from "@/components/ToolLines";
+import { line } from "@/components/SettingParts";
 import { focusItem } from "@/focus/bridge";
 import { FocusGroup } from "@/focus/react";
 import { useT } from "@/i18n";

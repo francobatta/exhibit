@@ -1,30 +1,28 @@
-// Settings: one screen on the bare wall, in four rooms named down a rail. Library: the folders
-// (each with whether its drive is connected, and Remove) and the tools (where each came from, or
-// what is missing without it, and one download for both). Services: TMDB and the outside services.
+// Settings: one screen on the bare wall, in four rooms named down a rail. Library: the folders (a
+// tile each, saying what it holds or that its drive is away, with Add folder and Scan all beside
+// the group's name) and the tools (where each came from, or what is missing without it, and one
+// download for both). Services: TMDB and each outside service, in a box of its own.
 // AI agents: Claude, ChatGPT, any other agent, and the agent key. Display: language, dates, full
 // screen and the intro. The rail holds only the rooms' names, and a room says no more than its
 // controls need. Moving down the rail opens each room; Right or A goes in, Left comes back.
 // Opening it detects the tools again. Opened from the mpv error or Fix match, it lands on the
 // control that fixes it.
 
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from "react";
 import { useScreenBackdrop } from "@/components/Backdrop";
 import { ChatApps } from "@/components/ChatApps";
-import { confirm } from "@/components/Dialog";
 import { FocusButton } from "@/components/FocusButton";
 import { useBrowse } from "@/components/FolderBrowser";
+import { Folders } from "@/components/Folders";
 import { Lamp } from "@/components/Lamp";
 import { SecretForm } from "@/components/SecretForm";
-import { ServiceMark } from "@/components/ServiceMark";
-import { SignIn } from "@/components/SignIn";
-import { TextField } from "@/components/TextField";
-import { TmdbLogo } from "@/components/TmdbLogo";
+import { ServiceLine, Tmdb } from "@/components/Services";
+import { Group, line, SwitchRow } from "@/components/SettingParts";
 import { ToolBox } from "@/components/ToolBox";
-import { line, useSetToolPath } from "@/components/ToolLines";
+import { useSetToolPath } from "@/components/ToolLines";
 import { DownloadBox } from "@/components/ToolsDownload";
 import { ErrorState, Loading } from "@/components/states";
-import { SwitchRow as SwitchRowPart } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsMarker, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
@@ -37,37 +35,14 @@ import {
   currentDateFormat,
   language,
   setLocale,
-  translated,
   useT,
   type DateFormat,
   type Language,
 } from "@/i18n";
 import * as api from "@/lib/api";
-import {
-  keyRejected,
-  plain,
-  type ApiError,
-  type LibraryStatus,
-  type ServiceView,
-  type SyncReport,
-  type Source,
-  type ToolStatus,
-} from "@/lib/api";
-import { facts, listed, timeOfDay, writeDate } from "@/lib/format";
-import {
-  keys,
-  useConnectService,
-  useForgetService,
-  useFullscreen,
-  useImportServiceExport,
-  useJobStatus,
-  useCacheStatus,
-  useServices,
-  useSetCache,
-  useSetServiceEnabled,
-  useStatus,
-  useTools,
-} from "@/lib/queries";
+import { plain, type LibraryStatus, type Source, type ToolStatus } from "@/lib/api";
+import { writeDate } from "@/lib/format";
+import { keys, useCacheStatus, useFullscreen, useServices, useSetCache, useStatus, useTools } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import type { SettingsPart } from "@/nav/stack";
 
@@ -245,95 +220,51 @@ function backToRail(target: EventTarget, room: Room): boolean {
   return !beside && focusItem(`room:${room}`);
 }
 
-/** A group of rows in a room: its name, and a note when the rows alone would mislead. */
-function Group({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
-  return (
-    <section aria-label={title} className="flex flex-col gap-7">
-      <header className="flex flex-col gap-2 border-t border-line pt-8" data-rule>
-        <h2 className="font-display text-heading font-title tracking-title text-label">{title}</h2>
-        {note && <p className="max-w-measure font-reading text-(length:--fact-text) leading-reading text-label-dim">{note}</p>}
-      </header>
-      {children}
-    </section>
-  );
-}
-
-/** A thing a group lists: its name, then lines about it, with its buttons on the right. */
-function Row({ name, lines, actions }: { name: string; lines: ReactNode; actions?: ReactNode }) {
-  return (
-    <div className="flex items-center gap-8">
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <p className="truncate font-display text-heading font-ui text-label">{name}</p>
-        {lines}
-      </div>
-      {actions}
-    </div>
-  );
-}
-
 function LibraryRoom({ sources, tools }: { sources: Source[]; tools: ToolStatus[] }) {
   return (
     <>
-      <Folders sources={sources} />
+      <FoldersGroup sources={sources} />
       <Tools tools={tools} />
       <Lookups />
     </>
   );
 }
 
-function Folders({ sources }: { sources: Source[] }) {
+function FoldersGroup({ sources }: { sources: Source[] }) {
   const t = useT();
   const client = useQueryClient();
   const { browser, browse } = useBrowse();
-  const changed = () => void client.invalidateQueries({ queryKey: keys.library });
-
   const add = () =>
     browse({
       mode: "folder",
       title: t("settings.addAFolder"),
       placeholder: t("settings.typeFolder"),
       onPick: (path) => {
-        api.addSource(path).then(changed, (e: unknown) => toast(plain(e)));
+        api.addSource(path).then(
+          () => void client.invalidateQueries({ queryKey: keys.library }),
+          (e: unknown) => toast(plain(e)),
+        );
       },
     });
-  const remove = async (source: Source) => {
-    const go = await confirm({
-      title: t("settings.removeTitle"),
-      body: t("settings.removeBody"),
-      confirm: t("common.remove"),
-    });
-    if (go) await api.removeSource(source.id).then(changed, (e: unknown) => toast(plain(e)));
-  };
+  const none = sources.length === 0;
 
   return (
-    <Group title={t("settings.folders")}>
-      {sources.length === 0 && <p className={line}>{t("settings.noFolders")}</p>}
-      {sources.map((s) => (
-        <Row
-          key={s.id}
-          name={s.path}
-          lines={
-            <p className={s.online ? line : "font-display text-(length:--fact-text) text-label"}>
-              {s.online ? t("settings.connected") : t("settings.notConnected")}
-            </p>
-          }
-          actions={
-            <FocusGroup id={`source-${s.id}`} orientation="horizontal">
-              <FocusButton focusKey={`source:${s.id}:remove`} variant="plain" onSelect={() => void remove(s)}>
-                {t("common.remove")}
-              </FocusButton>
-            </FocusGroup>
-          }
-        />
-      ))}
-      <FocusGroup id="folders-actions" orientation="horizontal" entry="folders:add" className="flex gap-4">
-        <FocusButton focusKey="folders:add" variant={sources.length === 0 ? "solid" : "line"} onSelect={add}>
-          {t("settings.addFolder")}
-        </FocusButton>
-        <FocusButton focusKey="folders:scan" onSelect={() => api.refresh(null).catch((e: unknown) => toast(plain(e)))}>
-          {t("settings.scanNow")}
-        </FocusButton>
-      </FocusGroup>
+    <Group
+      title={t("settings.folders")}
+      actions={
+        <FocusGroup id="folders-actions" orientation="horizontal" entry="folders:add" className="flex gap-3">
+          <FocusButton focusKey="folders:add" variant={none ? "solid" : "line"} onSelect={add}>
+            {t("settings.addFolder")}
+          </FocusButton>
+          {!none && (
+            <FocusButton focusKey="folders:scan" onSelect={() => api.refresh(null).catch((e: unknown) => toast(plain(e)))}>
+              {t("folders.scanAll")}
+            </FocusButton>
+          )}
+        </FocusGroup>
+      }
+    >
+      {none ? <p className={line}>{t("settings.noFolders")}</p> : <Folders id="folders" sources={sources} />}
       {browser}
     </Group>
   );
@@ -401,397 +332,19 @@ function Tools({ tools }: { tools: ToolStatus[] }) {
   );
 }
 
-/**
- * How the identification started by saving a key ended: its error, if it had one. Watched on the
- * `job-status` events one by one, as the job's start and end can arrive within one render.
- */
-function useKeyCheck() {
-  const [checking, setChecking] = useState(false);
-  const [error, setError] = useState<ApiError | null>(null);
-  const stage = useRef<"idle" | "queued" | "running">("idle");
-  useEffect(() => {
-    const off = api.onJobStatus((s) => {
-      if (stage.current === "queued" && s.phase === "identifying") stage.current = "running";
-      else if (stage.current === "running" && s.phase === null) {
-        stage.current = "idle";
-        setChecking(false);
-        setError(s.last_error);
-      }
-    });
-    return () => {
-      void off.then((f) => f());
-    };
-  }, []);
-  const start = () => {
-    stage.current = "queued";
-    setChecking(true);
-    setError(null);
-  };
-  return { checking, error, start };
-}
-
-/** The identification's failure as Settings says it, beside the key: a rejected key says to check it here. */
-export function keyError(e: ApiError, t: ReturnType<typeof useT>): string {
-  return keyRejected(e) ? t("settings.keyRejected") : plain(e);
-}
-
 function ServicesRoom({ status }: { status: LibraryStatus }) {
   const t = useT();
   const services = useServices();
   return (
-    <>
+    <div className="flex flex-col gap-4">
       <Tmdb status={status} />
       {services.data && services.data.length > 0 && (
-        <section aria-label={t("services.title")} className="flex flex-col gap-16">
+        <section aria-label={t("services.title")} className="flex flex-col gap-4">
           {services.data.map((view) => (
             <ServiceLine key={view.id} view={view} />
           ))}
         </section>
       )}
-    </>
-  );
-}
-
-/** A service's head: its mark and name, large, with its switch at the room's right edge. */
-function ServiceHead({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-4 border-t border-line pt-8" data-rule>{children}</div>;
-}
-
-/**
- * TMDB, where the library's details come from: its logo and the notice its terms ask for, which
- * key is in use, and the owner's own key. A build with a key of its own needs nothing here; the
- * owner's key, when set, is used instead, and removing it goes back to Exhibit's.
- */
-function Tmdb({ status }: { status: LibraryStatus }) {
-  const t = useT();
-  const check = useKeyCheck();
-  const own = status.tmdb_own_key;
-  const builtin = status.tmdb_builtin;
-  // Exhibit's key is enough: the owner's field waits behind one press.
-  const [overriding, setOverriding] = useState(false);
-  const saved = () => {
-    check.start();
-    api.identify("unmatched_and_review").catch((e: unknown) => toast(plain(e)));
-  };
-  const using = own ? t("settings.tmdbUsingOwn") : builtin ? t("settings.tmdbUsingBuiltin") : t("settings.tmdbNoKey");
-  const showForm = own || !builtin || overriding;
-  return (
-    <section aria-label={t("settings.tmdb")} className="flex flex-col gap-6">
-      <ServiceHead>
-        <TmdbLogo className="h-(--mark-hero-tall) self-start" />
-      </ServiceHead>
-      <div className="flex flex-col gap-1.5">
-        <p data-tmdb-key={own ? "own" : builtin ? "builtin" : "none"} className={builtin || own ? line : "font-display text-(length:--fact-text) text-label"}>
-          {using}
-        </p>
-        {check.checking && <p className={line}>{t("settings.checkingKey")}</p>}
-        {check.error !== null && (
-          <p role="alert" className="font-display text-(length:--fact-text) text-label">
-            {keyError(check.error, t)}
-          </p>
-        )}
-      </div>
-      {showForm ? (
-        <SecretForm
-          name="tmdb"
-          label={builtin ? t("settings.tmdbOwnKey") : t("settings.tmdbKey")}
-          isSet={own}
-          paste
-          onSaved={() => {
-            setOverriding(false);
-            saved();
-          }}
-        />
-      ) : (
-        <FocusGroup id="tmdb-own" orientation="horizontal" className="flex">
-          <FocusButton
-            focusKey="tmdb:own"
-            variant="line"
-            onSelect={() => {
-              setOverriding(true);
-              requestAnimationFrame(() => focusItem("tmdb:field"));
-            }}
-          >
-            {t("settings.tmdbUseOwn")}
-          </FocusButton>
-        </FocusGroup>
-      )}
-      <p className="font-reading text-body leading-reading text-label-faint">
-        {t("settings.tmdbNotice")} <span className="font-display">themoviedb.org</span>
-      </p>
-    </section>
-  );
-}
-
-/** A service's failure in words, from its code ("service.unreachable"): what happened and what to do. */
-function serviceError(code: string, t: ReturnType<typeof useT>): string {
-  return translated(`errors.${code}`, {}) ?? t("errors.unknown");
-}
-
-/** What an import brought in, each part only when there is something: "49 films logged, 40 rated." */
-function importedSentence(r: SyncReport, t: ReturnType<typeof useT>): string {
-  const watchlist =
-    r.watchlisted > 0
-      ? t("services.importedWatchlist", { count: r.watchlisted }) +
-        (r.not_in_library > 0 ? ` (${t("services.importedWanted", { count: r.not_in_library })})` : "")
-      : null;
-  const sentence = facts([
-    r.logged > 0 ? t("services.importedLogged", { count: r.logged }) : null,
-    r.rated > 0 ? t("services.importedRated", { count: r.rated }) : null,
-    r.reviewed > 0 ? t("services.importedReviewed", { count: r.reviewed }) : null,
-    watchlist,
-  ]);
-  return sentence === "" ? "" : `${sentence}.`;
-}
-
-const NEWER_AFTER_S = 30 * 24 * 3600;
-
-/** One service, drawn only from what the adapter declares: its switch, where it stands, and what it needs. */
-function ServiceLine({ view }: { view: ServiceView }) {
-  const t = useT();
-  const { id, name, state } = view;
-  const key = (part: string) => `service:${id}:${part}`;
-  const { browser, browse } = useBrowse();
-  const setEnabled = useSetServiceEnabled();
-  const connect = useConnectService();
-  const forget = useForgetService();
-  const importExport = useImportServiceExport();
-  const job = useJobStatus();
-
-  const [username, setUsername] = useState(state.username ?? "");
-  const [found, setFound] = useState<{ name: string; count: number } | null>(null);
-  const [connectError, setConnectError] = useState<ApiError | null>(null);
-  const [step, setStep] = useState(false);
-  const [unmatchedShown, setUnmatchedShown] = useState(false);
-
-  const wantsUsername = view.needs.includes("username");
-  const wantsSignIn = view.needs.includes("sign_in");
-  const signedIn = state.username !== null && state.username !== "";
-  // Just signed in: the code gives way to Sign out, which takes the focus.
-  const wasSignedIn = useRef(signedIn);
-  useEffect(() => {
-    if (wantsSignIn && signedIn && !wasSignedIn.current) focusItem(key("forget"));
-    wasSignedIn.current = signedIn;
-  });
-  const canExport = view.needs.includes("export_file") && view.exportPage !== null && state.username !== null;
-  const stale = state.export_at !== null && Date.now() / 1000 - state.export_at > NEWER_AFTER_S;
-
-  // Polled while the step is open.
-  const file = useQuery({
-    queryKey: ["service-export", id],
-    queryFn: () => api.findServiceExport(id),
-    enabled: canExport && step,
-    refetchInterval: step ? 2000 : false,
-    staleTime: 0,
-    retry: false,
-  });
-  const waiting = file.data ?? null;
-
-  const unmatched = useQuery({
-    queryKey: ["service-unmatched", id, state.unmatched],
-    queryFn: () => api.serviceUnmatched(id),
-    enabled: unmatchedShown && state.unmatched > 0,
-  });
-
-  const closeStep = () => {
-    setStep(false);
-    focusItem(key("history"));
-  };
-  const bring = (path: string) => {
-    importExport.mutate({ id, path }, { onError: (e) => toast(plain(e)) });
-    closeStep();
-  };
-  const save = () => {
-    const typed = username.trim();
-    if (typed === "" || connect.isPending) return;
-    setConnectError(null);
-    setFound(null);
-    connect.mutate(
-      { id, username: typed },
-      { onSuccess: (count) => setFound({ name: typed, count }), onError: (e) => setConnectError(e) },
-    );
-  };
-  const forgetIt = async () => {
-    const go = await confirm(
-      wantsSignIn
-        ? {
-            title: t("services.signOut", { service: name }),
-            body: t("services.signOutBody", { service: name }),
-            confirm: t("services.signOutConfirm"),
-          }
-        : {
-            title: t("services.forgetTitle", { service: name }),
-            body: t("services.forgetBody", { service: name }),
-            confirm: t("services.forgetConfirm"),
-          },
-    );
-    if (!go) return;
-    forget.mutate(
-      { id },
-      {
-        onSuccess: () => {
-          setUsername("");
-          setFound(null);
-          setConnectError(null);
-          setStep(false);
-        },
-        onError: (e) => toast(plain(e)),
-      },
-    );
-  };
-
-  // What matters most, in order: the error, what a connect found, what the last import brought, the watchlist's age.
-  const report = canExport ? job?.last_import : null;
-  const failed = connectError !== null || state.error !== null;
-  const status: string[] = [];
-  if (connectError !== null) status.push(plain(connectError));
-  else if (state.error !== null) status.push(serviceError(state.error, t));
-  else if (found !== null) status.push(t("services.found", { name: found.name, count: found.count }));
-  else if (report) {
-    const sentence = importedSentence(report, t);
-    if (sentence !== "") status.push(sentence);
-  }
-  if (status.length === 0 && state.export_at !== null) {
-    const date = writeDate(new Date(state.export_at * 1000));
-    status.push(stale ? t("services.newerExport", { date, service: name }) : t("services.watchlistFrom", { date }));
-  }
-  // A signed-in service says whose account it reads and what is left of the day's lookups.
-  if (wantsSignIn && signedIn && state.error === null) {
-    const paused = state.paused_until !== null && state.paused_until * 1000 > Date.now();
-    const allowance = paused
-      ? t("services.limitUntil", { time: timeOfDay(state.paused_until!) })
-      : state.remaining !== null
-        ? t("services.lookupsLeft", { count: state.remaining })
-        : null;
-    status.push([t("services.signedIn", { name: state.username }), allowance].filter(Boolean).join(" "));
-  }
-  // What a service that brings the public's verdict is for, until it is set up.
-  const what =
-    wantsSignIn && !signedIn
-      ? t("services.signInNote", { origins: listed(view.origins.map((o) => o.name)) })
-      : view.needs.length === 0 && view.provides.includes("awards") && status.length === 0
-        ? t("services.awardsNote")
-        : null;
-
-  return (
-    <div className="flex flex-col gap-6">
-      <ServiceHead>
-        <FocusGroup id={`service-${id}-switch`} orientation="vertical">
-          <SwitchRow
-            focusKey={key("enabled")}
-            size="title"
-            name={
-              <span className="flex items-center gap-4">
-                <ServiceMark service={id} size="hero" />
-                {name}
-              </span>
-            }
-            on={state.enabled}
-            state={state.enabled ? t("services.on") : t("services.off")}
-            onChange={(on) => setEnabled.mutate({ id, on }, { onError: (e) => toast(plain(e)) })}
-          />
-        </FocusGroup>
-      </ServiceHead>
-
-      {what && <p className={line}>{what}</p>}
-      {status.map((text, i) => (
-        <p key={i} role={failed ? "alert" : undefined} className={failed ? "font-display text-(length:--fact-text) text-label" : line}>
-          {text}
-        </p>
-      ))}
-      {wantsSignIn &&
-        (signedIn ? (
-          <FocusGroup id={`service-${id}-account`} orientation="horizontal" className="flex">
-            <FocusButton focusKey={key("forget")} variant="plain" className="-ml-(--control-pad)" onSelect={() => void forgetIt()}>
-              {t("services.signOut", { service: name })}
-            </FocusButton>
-          </FocusGroup>
-        ) : (
-          <SignIn id={id} name={name} focusKey={key("sign-in")} />
-        ))}
-      {state.unmatched > 0 && (
-        <div className="flex flex-col gap-2">
-          <p className={line}>{t("services.unmatched", { count: state.unmatched, service: name })}</p>
-          <FocusGroup id={`service-${id}-unmatched`} orientation="horizontal" className="flex">
-            <FocusButton focusKey={key("unmatched")} variant="plain" className="-ml-(--control-pad)" onSelect={() => setUnmatchedShown((on) => !on)}>
-              {unmatchedShown ? t("services.hideUnmatched") : t("services.showUnmatched")}
-            </FocusButton>
-          </FocusGroup>
-          {unmatchedShown && (
-            <ul className="font-reading text-(length:--fact-text) leading-reading text-label-dim">
-              {(unmatched.data ?? []).map(([title, year]) => (
-                <li key={`${title}:${year}`}>{year === null ? title : `${title} (${year})`}</li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-
-      {wantsUsername && (
-        <FocusGroup id={`service-${id}-username`} orientation="horizontal" entry={key("username")} className="flex items-center gap-4">
-          <TextField
-            focusKey={key("username")}
-            value={username}
-            onChange={setUsername}
-            onSubmit={save}
-            placeholder={t("services.username")}
-            className="w-(--key-field)"
-          />
-          <FocusButton focusKey={key("connect")} onSelect={save} disabled={username.trim() === "" || connect.isPending}>
-            {connect.isPending ? t("services.checking") : t("services.connect")}
-          </FocusButton>
-          {state.username !== null && (
-            <FocusButton focusKey={key("forget")} variant="plain" onSelect={() => void forgetIt()}>
-              {t("services.forget", { service: name })}
-            </FocusButton>
-          )}
-        </FocusGroup>
-      )}
-
-      {canExport && (
-        <>
-          <FocusGroup id={`service-${id}-history`} orientation="horizontal" className="flex">
-            <FocusButton focusKey={key("history")} onSelect={() => setStep((on) => !on)}>
-              {t("services.bringHistory")}
-            </FocusButton>
-          </FocusGroup>
-          {step && (
-            <div className="flex flex-col gap-4">
-              <p className="max-w-measure font-reading text-(length:--fact-text) leading-reading text-label-dim">{t("services.bringHistoryBody", { service: name })}</p>
-              {file.data ? (
-                <p className="font-display text-(length:--fact-text) text-label">{t("services.foundExport", { service: name })}</p>
-              ) : (
-                <p className={line}>{t("services.waiting")}</p>
-              )}
-              <FocusGroup id={`service-${id}-step`} orientation="horizontal" entry={key("open")} className="flex flex-wrap gap-4">
-                <FocusButton
-                  focusKey={key("open")}
-                  onBack={closeStep}
-                  onSelect={() => void api.openExportPage(id).catch((e: unknown) => toast(plain(e)))}
-                >
-                  {t("services.openExport", { service: name })}
-                </FocusButton>
-                {waiting && (
-                  <FocusButton focusKey={key("bring")} variant="solid" onBack={closeStep} onSelect={() => bring(waiting.path)}>
-                    {t("services.bringIt")}
-                  </FocusButton>
-                )}
-                <FocusButton
-                  focusKey={key("choose")}
-                  variant="plain"
-                  onBack={closeStep}
-                  onSelect={() =>
-                    browse({ mode: "zip", title: t("services.chooseFileTitle"), placeholder: t("services.typeFile"), onPick: bring })
-                  }
-                >
-                  {t("services.chooseFile")}
-                </FocusButton>
-              </FocusGroup>
-            </div>
-          )}
-        </>
-      )}
-      {browser}
     </div>
   );
 }
@@ -974,54 +527,5 @@ function Screen({ intro }: { intro: boolean }) {
         />
       </FocusGroup>
     </section>
-  );
-}
-
-/** A setting turned on or off: its name on the left, the switch at the room's right edge. */
-function SwitchRow({
-  focusKey,
-  name,
-  size = "heading",
-  on,
-  state,
-  onChange,
-}: {
-  focusKey: string;
-  name: ReactNode;
-  size?: "heading" | "title";
-  on: boolean;
-  /** The state in words, before the switch. */
-  state?: string;
-  onChange: (on: boolean) => void;
-}) {
-  const { ref, props, focused } = useFocusItem<HTMLButtonElement>({ key: focusKey });
-  // UI SDK's switch turns with Space and a click (the pad's A); here Enter selects, so it clicks too.
-  const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      e.currentTarget.click();
-      return;
-    }
-    props.onKeyDown(e);
-  };
-  return (
-    <SwitchRowPart
-      ref={ref}
-      {...props}
-      onKeyDown={onKeyDown}
-      checked={on}
-      onCheckedChange={onChange}
-      aside={state !== undefined && <span className="font-reading text-(length:--fact-text) text-label-dim">{state}</span>}
-    >
-      <span
-        className={cn(
-          "relative self-start pb-2 font-display text-label",
-          size === "title" ? "text-title font-title tracking-title" : "text-heading font-ui",
-        )}
-      >
-        {name}
-        {focused && <Lamp />}
-      </span>
-    </SwitchRowPart>
   );
 }

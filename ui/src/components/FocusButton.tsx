@@ -10,8 +10,11 @@ import { Button } from "./ui/button";
 export interface FocusButtonProps {
   focusKey: string;
   onSelect: () => void;
-  /** `solid` for the one action that goes ahead, `line` for the others, `plain` for quiet ones. */
-  variant?: "solid" | "line" | "plain";
+  /**
+   * `solid` for the one action that goes ahead, `line` (a soft filled plate) for the others,
+   * `plain` for quiet ones, `box` for a whole row drawn as a box on a hairline (an app, the download).
+   */
+  variant?: "solid" | "line" | "plain" | "box";
   disabled?: boolean;
   /** Back (B, Escape) while this button has focus. */
   onBack?: () => void;
@@ -21,14 +24,15 @@ export interface FocusButtonProps {
 
 const focusStyle = {
   solid: "",
-  line: "focus:border-lamp",
+  line: "border-transparent bg-label/7 hover:border-transparent hover:bg-label/12 focus:border-lamp focus:bg-lamp/10",
   plain: "focus-visible:bg-transparent focus:text-label",
+  box: "focus:border-lamp",
 };
 
 export function FocusButton({ focusKey, onSelect, variant = "line", disabled, onBack, className, children }: FocusButtonProps) {
   const { ref, props, focused } = useFocusItem<HTMLButtonElement>({ key: focusKey, onSelect, onBack, disabled });
   return (
-    <Button ref={ref} {...props} variant={variant} className={cn("relative aria-disabled:opacity-40", focusStyle[variant], className)}>
+    <Button ref={ref} {...props} variant={variant === "box" ? "line" : variant} className={cn("relative aria-disabled:opacity-40", focusStyle[variant], className)}>
       {children}
       {focused && <Lamp />}
     </Button>

@@ -5,9 +5,6 @@ import { t } from "@/i18n";
 import { plain, type DownloadStatus, type Tool, type ToolStatus } from "./api";
 import { writeDate } from "./format";
 
-/** What each tool supplies, said when it is missing. */
-export const consequence = (tool: Tool): string => (tool === "mpv" ? t("tools.mpvDoes") : t("tools.ffmpegDoes"));
-
 /** Found and answering. A path set by hand that has gone (no version) is not found. */
 export function toolFound(tool: ToolStatus): boolean {
   return tool.path !== null && (tool.version !== null || tool.source !== "manual");
@@ -32,20 +29,6 @@ const ORIGIN = {
   downloaded: "tools.downloaded",
   detected: "tools.detected",
 } as const;
-
-/**
- * Where the tool came from and which version: "Downloaded by Exhibit, version 0.42.0, built
- * November 11, 2026", "Found on this PC, version 7.1", "Not found at D:\gone\mpv.exe", "Not found".
- */
-export function toolLine(tool: ToolStatus): string {
-  if (tool.path === null || tool.source === null) return t("tools.notFound");
-  if (!toolFound(tool)) return t("tools.notFoundAt", { path: tool.path });
-  const version = toolVersion(tool);
-  const built = tool.source === "downloaded" ? releaseDay(tool.release) : null;
-  return [t(ORIGIN[tool.source]), version && t("tools.version", { version }), built && t("tools.built", { day: built })]
-    .filter(Boolean)
-    .join(", ");
-}
 
 /** What clearing a path set by hand hands over to. */
 export const clearLabel = (tool: ToolStatus): string =>

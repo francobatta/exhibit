@@ -263,6 +263,8 @@
      room, and the plate under a mark drawn white on black (ChatGPT's, as its app shows it). */
   --app-mark: 4.5rem;
   --app-mark-round: 22%;
+  /* A service's own mark on its plate in Settings. */
+  --mark-plate: 2rem;
   --key-field: 28rem;
   /* The download button, wide enough for its progress ("Downloading, 34 of 63 MB") not to move it. */
   --download-control: 19rem;

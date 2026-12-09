@@ -427,6 +427,15 @@ export interface Source {
   path: string;
   volume_id: string;
   online: boolean;
+  /** The works with a file in it, as last scanned; works in needs review are counted apart. */
+  holds?: Holds;
+}
+
+export interface Holds {
+  films: number;
+  shows: number;
+  other: number;
+  review: number;
 }
 
 export interface ToolStatus {
