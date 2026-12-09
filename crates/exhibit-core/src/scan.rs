@@ -3,7 +3,7 @@
 
 use crate::db;
 use crate::error::{Detail, Error, Result};
-use crate::model::{Id, Source};
+use crate::model::{Holds, Id, Source};
 use crate::parse::parse_path;
 use crate::volume::Volumes;
 use regex::Regex;
@@ -171,6 +171,7 @@ pub fn add_source(c: &Connection, v: &dyn Volumes, path: &Path) -> Result<Source
         path: abs,
         volume_id,
         online: true,
+        holds: Holds::default(),
     })
 }
 
@@ -188,8 +189,36 @@ pub fn remove_source(c: &Connection, id: Id) -> Result<()> {
     Ok(())
 }
 
-/// All sources with `online` filled and `path` resolved through the volume id.
+/// What each source holds, by source id.
+fn holds(c: &Connection) -> Result<HashMap<Id, Holds>> {
+    let mut s = c.prepare_cached(
+        "SELECT f.source_id, \
+           count(DISTINCT CASE WHEN r.match_state = 'needsreview' THEN r.id END), \
+           count(DISTINCT CASE WHEN r.match_state <> 'needsreview' AND r.kind = 'movie' THEN r.id END), \
+           count(DISTINCT CASE WHEN r.match_state <> 'needsreview' AND r.kind = 'show' THEN r.id END), \
+           count(DISTINCT CASE WHEN r.match_state <> 'needsreview' AND r.kind = 'other' THEN r.id END) \
+         FROM files f \
+         JOIN item_tree t ON t.id = f.item_id \
+         JOIN items r ON r.id = t.root_id AND r.parent_id IS NULL \
+         GROUP BY f.source_id",
+    )?;
+    let rows = s.query_map([], |r| {
+        Ok((
+            r.get::<_, Id>(0)?,
+            Holds {
+                review: r.get(1)?,
+                films: r.get(2)?,
+                shows: r.get(3)?,
+                other: r.get(4)?,
+            },
+        ))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// All sources with `online` filled, `path` resolved through the volume id, and what each holds.
 pub fn list_sources(c: &Connection, v: &dyn Volumes) -> Result<Vec<Source>> {
+    let held = holds(c)?;
     Ok(source_rows(c)?
         .into_iter()
         .map(|row| {
@@ -205,6 +234,7 @@ pub fn list_sources(c: &Connection, v: &dyn Volumes) -> Result<Vec<Source>> {
                 path,
                 volume_id: row.volume_id,
                 online,
+                holds: held.get(&row.id).copied().unwrap_or_default(),
             }
         })
         .collect())
@@ -1077,6 +1107,23 @@ mod tests {
             remove_source(&e.c, src.id),
             Err(Error::NotFound(_))
         ));
+    }
+
+    #[test]
+    fn sources_say_what_they_hold() {
+        let e = env();
+        media_tree(e.drive.path());
+        let v = vols(e.drive.path());
+        let src = add_source(&e.c, &v, &e.drive.path().join("media")).unwrap();
+        assert_eq!(list_sources(&e.c, &v).unwrap()[0].holds, Holds::default());
+        scan(&e.c, &v, src.id);
+        e.c.execute_batch(
+            "UPDATE items SET match_state='needsreview' WHERE title LIKE 'Paprika%'; \
+             UPDATE items SET kind='movie', match_state='matched' WHERE title LIKE 'Perfect Blue%';",
+        )
+        .unwrap();
+        let holds = list_sources(&e.c, &v).unwrap()[0].holds;
+        assert_eq!((holds.films, holds.other, holds.review), (1, 1, 1));
     }
 
     #[test]
