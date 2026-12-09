@@ -1,5 +1,6 @@
 //! One small function per command group; each returns the JSON to print.
 
+use exhibit_core::catalogue::FindQuery;
 use exhibit_core::curator::NewSpotlight;
 use exhibit_core::download::DownloadEvent;
 use exhibit_core::error::Detail;
@@ -74,6 +75,7 @@ pub fn run(lib: &Library, command: Command) -> Result<Value> {
                 ShelfArg::Recent => Shelf::RecentlyAdded,
                 ShelfArg::Unwatched => Shelf::Unwatched,
                 ShelfArg::Loved => Shelf::Loved,
+                ShelfArg::Watchlist => Shelf::Watchlist,
             };
             to_json(lib.shelf(shelf, limit)?)
         }
@@ -109,6 +111,37 @@ pub fn run(lib: &Library, command: Command) -> Result<Value> {
         Command::Leads => to_json(lib.leads()?),
         Command::Threads { ids } => to_json(lib.threads(&ids)?),
         Command::Picks { limit } => to_json(lib.picks(limit)?),
+        Command::Find {
+            text,
+            person,
+            person_id,
+            works,
+            kind,
+            limit,
+        } => to_json(lib.find(&FindQuery {
+            text,
+            person,
+            person_id,
+            works,
+            kind: kind.map(|k| match k {
+                MatchKind::Movie => ItemKind::Movie,
+                MatchKind::Show => ItemKind::Show,
+            }),
+            limit,
+        })?),
+        Command::Beyond { from, limit } => to_json(lib.pointed_to(from, limit)?),
+        Command::Want { work, unset } => {
+            to_json(json!({ "id": lib.set_wanted(work, !unset)?, "on_watchlist": !unset }))
+        }
+        Command::Cache { limit, clear } => {
+            if let Some(mb) = limit {
+                lib.set_cache_limit(mb)?;
+            }
+            if clear {
+                lib.clear_cache()?;
+            }
+            to_json(lib.cache_status()?)
+        }
         Command::Tools(c) => tools(lib, c),
         Command::Intro { state } => lib.set_intro(matches!(state, OnOff::On)).and_then(|_| ok()),
         Command::Key(KeyCmd::Set { name }) => {

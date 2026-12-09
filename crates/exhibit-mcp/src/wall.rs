@@ -8,7 +8,7 @@
 
 use base64::Engine as _;
 use exhibit_core::Library;
-use exhibit_core::model::{Id, ItemKind};
+use exhibit_core::model::Id;
 use rmcp::model::{CallToolResult, ContentBlock, MetaObject, Resource, ResourceContents};
 use serde_json::{Map, Value, json};
 use std::io::Cursor;
@@ -121,9 +121,10 @@ pub fn work(lib: &Library, id: Id, note: &str) -> exhibit_core::Result<Value> {
         "watched": d.activity.watched,
         "loved": d.activity.loved,
         "next": next,
-        "can_play": (!d.files.is_empty() || i.kind == ItemKind::Show) && d.available,
-        "offline": !d.files.is_empty() && !d.available,
-        "not_owned": d.files.is_empty() && i.kind == ItemKind::Movie,
+        "can_play": d.in_library && d.available,
+        "offline": d.in_library && !d.available,
+        "not_owned": !d.in_library,
+        "on_watchlist": d.activity.on_watchlist && !d.in_library,
         "poster": poster.as_ref().map(|p| p.0.clone()),
         "rgb": poster.map(|p| p.1),
     })))

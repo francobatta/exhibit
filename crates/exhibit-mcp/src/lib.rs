@@ -4,10 +4,12 @@
 //! the core does not check. Answers are compact JSON, with empty and false fields left out, so an
 //! agent spends its tokens on the library and not on the wrapping.
 
+use exhibit_core::catalogue::{FindQuery, FoundWork};
 use exhibit_core::curator::NewSpotlight;
 use exhibit_core::exhibition::{
     Hang, MAX_EXHIBITIONS, MAX_NOTE, MAX_TITLE, MAX_WALL_TEXT, MAX_WORKS, MIN_WORKS, NewExhibition,
 };
+use exhibit_core::hold::{Target, WorkRef};
 use exhibit_core::insights::PeopleOrder;
 use exhibit_core::model::{Id, ItemKind, Person};
 use exhibit_core::query::{ItemDetail, ItemSummary, SearchQuery, Shelf};
@@ -138,12 +140,16 @@ Call library_overview once at the start: it gives the library, their taste profi
 Read the moment as a programmer would: the hour (a short film late at night, a long one on a free afternoon), the weekday, the season and holidays where they live (judge the hemisphere from the time zone), and fit the picks to it. \
 Recommend from their library unless they ask otherwise: two to four picks that can play now (not offline), mostly unwatched, \
 each with one line of why drawn from what the tools return (a director, a keyword, a thread to something they loved, a lead from curation_leads). \
+Beyond the library, find_works looks up any film, show or person on TMDB (a person's filmography, by name), each marked with what the owner has, has seen and has on their watchlist; looking holds nothing. \
+similar_works with beyond_library, and curation_leads' pointed_to, give the works the owner's own library keeps leading to that they do not have. \
+Exhibitions may mix works the owner has with works they do not, in any proportion (name those by tmdb_id and kind); those hang unlit and cannot play. \
+Put a work on their watchlist (set_wanted) only when they ask. Exhibit never downloads or finds files: a work they do not have joins the library by itself when its file appears in one of their folders. \
 Check past_picks before suggesting: do not put forward again what they passed over lately, and learn from what they played. \
 Present picks with show_works, which hangs them as posters in the chat with your notes, then add a sentence or two; keep it short, they may be reading from a sofa. \
 Home is yours to arrange: set_spotlight puts one work forward with your headline and line of why, and hang_exhibition hangs shelves; give each a time to come down (for_hours, for_days) when it belongs to a moment. \
 Every id comes from these tools: never make one up. Keywords are TMDB's, in English, whatever language you speak; write titles, headlines and notes in the owner's language. \
 play starts a work on their screen, through Exhibit's window when it is open: play only when they ask or agree. \
-Writes are limited to Exhibit's own state: watched and loved marks, the taste profile, the spotlight, exhibitions (shelves on their Home screen) and matches in Needs review. \
+Writes are limited to Exhibit's own state: watched and loved marks, the watchlist, the taste profile, the spotlight, exhibitions (shelves on their Home screen) and matches in Needs review. \
 Nothing here touches their media files.";
 
 #[derive(Clone)]
@@ -307,6 +313,63 @@ pub struct SimilarParams {
     pub id: Id,
     /// At most this many (default 12).
     pub limit: Option<u32>,
+    /// Instead, the works TMDB recommends after this one that the owner does not have, each
+    /// with how many of the library's works also lead to it (pointed_from).
+    #[serde(default)]
+    pub beyond_library: bool,
+}
+
+/// A film or show on TMDB.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct TmdbWork {
+    pub tmdb_id: i64,
+    pub kind: MatchKind,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+pub struct FindParams {
+    /// Free text: a title, a name, a phrase. Finds films, shows and people.
+    pub text: Option<String>,
+    /// A person by name: their films and shows, most popular first, with what they did on each.
+    pub person: Option<String>,
+    /// A person by TMDB id, from the people an earlier find_works gave.
+    pub person_id: Option<i64>,
+    /// Films and shows to look up by TMDB id.
+    #[serde(default)]
+    pub works: Vec<TmdbWork>,
+    pub kind: Option<MatchKind>,
+    /// At most this many works (default 20, at most 60).
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct WantParams {
+    /// The work's id in Exhibit, when it has one.
+    pub id: Option<Id>,
+    /// Or TMDB's id, with kind, from find_works.
+    pub tmdb_id: Option<i64>,
+    pub kind: Option<MatchKind>,
+    /// true puts it on the watchlist, false takes it off.
+    pub on: bool,
+}
+
+/// A work named by Exhibit's id, or by TMDB's id and kind.
+fn target(
+    id: Option<Id>,
+    tmdb_id: Option<i64>,
+    kind: Option<MatchKind>,
+) -> Result<Target, McpError> {
+    match (id, tmdb_id, kind) {
+        (Some(id), None, _) => Ok(Target::Id { id }),
+        (None, Some(tmdb_id), Some(kind)) => Ok(Target::Tmdb(WorkRef {
+            kind: kind.into(),
+            tmdb_id,
+        })),
+        _ => Err(McpError::invalid_params(
+            "name a work by id, or by tmdb_id with kind",
+            None,
+        )),
+    }
 }
 
 #[derive(Debug, Deserialize, Serialize, JsonSchema)]
@@ -349,8 +412,11 @@ pub struct TasteParams {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct HangWork {
-    /// A film or show the owner has, by id.
-    pub id: Id,
+    /// A film or show by its id in Exhibit.
+    pub id: Option<Id>,
+    /// Or, for a work the owner does not have, TMDB's id with kind, from find_works.
+    pub tmdb_id: Option<i64>,
+    pub kind: Option<MatchKind>,
     /// Why it hangs here, in a few words (at most 80 characters): shown under its poster.
     #[serde(default)]
     pub note: String,
@@ -449,11 +515,20 @@ pub struct ShowParams {
 /// The most works one wall shows in a chat.
 const MAX_SHOWN: usize = 12;
 
-#[derive(Debug, Deserialize, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MatchKind {
     Movie,
     Show,
+}
+
+impl From<MatchKind> for ItemKind {
+    fn from(k: MatchKind) -> ItemKind {
+        match k {
+            MatchKind::Movie => ItemKind::Movie,
+            MatchKind::Show => ItemKind::Show,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -629,8 +704,9 @@ fn full(d: &ItemDetail) -> Value {
         "loved": d.activity.loved,
         "position_min": d.play.as_ref().filter(|p| !p.watched && p.position_s > 0.0).map(|p| (p.position_s / 60.0).round()),
         "last_played": d.play.as_ref().map(|p| p.last_played_at),
-        "offline": !d.files.is_empty() && !d.available,
-        "not_owned": d.files.is_empty() && matches!(i.kind, ItemKind::Movie),
+        "offline": d.in_library && !d.available,
+        "not_owned": !d.in_library,
+        "on_watchlist": d.activity.on_watchlist,
         "scores": d.reception.iter().map(|s| json!({ "origin": s.origin, "value": s.value, "scale": s.scale })).collect::<Vec<_>>(),
         "awards": d.awards.iter().take(12).map(|a| lean(json!({ "body": a.body, "award": a.name, "year": a.year, "won": a.won }))).collect::<Vec<_>>(),
         "my_ratings": d.activity.ratings.iter().map(|r| json!({ "service": r.service, "value": r.fact.value, "scale": r.fact.scale })).collect::<Vec<_>>(),
@@ -644,6 +720,22 @@ fn full(d: &ItemDetail) -> Value {
 
 fn list(items: &[ItemSummary]) -> Value {
     Value::Array(items.iter().map(brief).collect())
+}
+
+/// A work on TMDB, with where it stands with the owner.
+fn found(w: &FoundWork) -> Value {
+    lean(json!({
+        "id": w.id,
+        "tmdb_id": w.tmdb_id,
+        "kind": w.kind,
+        "title": w.title,
+        "year": w.year,
+        "roles": w.roles,
+        "in_library": w.in_library,
+        "on_watchlist": w.on_watchlist,
+        "watched": w.watched,
+        "pointed_from": w.pointed_from,
+    }))
 }
 
 #[tool_router]
@@ -697,6 +789,7 @@ impl Exhibit {
                 "taste_profile": lib.taste_profile()?,
                 "spotlight": spotlight,
                 "exhibitions": lib.exhibitions()?.iter().map(|e| lean(json!({ "id": e.id, "title": e.title, "works": e.works.len(), "until": e.until }))).collect::<Vec<_>>(),
+                "watchlist": { "unwatched": facets.activity.watchlist, "not_owned": facets.activity.not_in_library },
                 "note": "Counts in lists are [value, how many works]. Times are unix seconds."
             })))
         })())
@@ -730,13 +823,20 @@ impl Exhibit {
 
     #[tool(
         title = "Find similar works",
-        description = "The works in the library most like one, best first, each with what links them: TMDB recommends one after the other, the same person in the same role, shared keywords, shared genres. Scored offline.",
+        description = "The works in the library most like one, best first, each with what links them: TMDB recommends one after the other, the same person in the same role, shared keywords, shared genres. Scored offline. With beyond_library, instead the works TMDB recommends after it that the owner does not have.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     fn similar_works(
         &self,
         Parameters(p): Parameters<SimilarParams>,
     ) -> Result<CallToolResult, McpError> {
+        if p.beyond_library {
+            return reply(
+                self.lib()
+                    .pointed_to(Some(p.id), p.limit.unwrap_or(12).min(30))
+                    .map(|r| Value::Array(r.iter().map(found).collect())),
+            );
+        }
         reply(
             self.lib()
                 .similar(p.id, p.limit.unwrap_or(12).min(50))
@@ -752,6 +852,60 @@ impl Exhibit {
                             .collect(),
                     )
                 }),
+        )
+    }
+
+    #[tool(
+        title = "Look beyond the library",
+        description = "Look up films, shows and people on TMDB, owned or not: by text (titles, names), by person (their films and shows, most popular first, with what they did on each: \"Director\", \"as Billy\"), or works by TMDB id. Each work says whether the owner has it (in_library, with its id), has it on their watchlist and has watched it, wherever they logged it. Looking holds nothing in Exhibit.",
+        annotations(read_only_hint = true, open_world_hint = true)
+    )]
+    fn find_works(
+        &self,
+        Parameters(p): Parameters<FindParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let q = FindQuery {
+            text: p.text,
+            person: p.person,
+            person_id: p.person_id,
+            works: p
+                .works
+                .into_iter()
+                .map(|w| WorkRef {
+                    kind: w.kind.into(),
+                    tmdb_id: w.tmdb_id,
+                })
+                .collect(),
+            kind: p.kind.map(Into::into),
+            limit: p.limit,
+        };
+        reply(self.lib().find(&q).map(|f| {
+            lean(json!({
+                "person": f.person.map(|p| json!({ "person_id": p.tmdb_id, "name": p.name, "known_for": p.known_for })),
+                "people": f.people.iter().map(|p| json!({ "person_id": p.tmdb_id, "name": p.name, "known_for": p.known_for })).collect::<Vec<_>>(),
+                "works": f.works.iter().map(found).collect::<Vec<_>>(),
+            }))
+        }))
+    }
+
+    #[tool(
+        title = "Change the watchlist",
+        description = "Put a film or show on the owner's watchlist (on: true) or take it off (on: false), by id or, for one they do not have, by tmdb_id and kind from find_works. Only when the owner asks. A work they do not have shows on Home's watchlist shelf, unlit, until its file appears in one of their folders.",
+        annotations(
+            idempotent_hint = true,
+            destructive_hint = false,
+            open_world_hint = true
+        )
+    )]
+    fn set_wanted(
+        &self,
+        Parameters(p): Parameters<WantParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let t = target(p.id, p.tmdb_id, p.kind)?;
+        reply(
+            self.lib()
+                .set_wanted(t, p.on)
+                .map(|id| lean(json!({ "id": id, "on_watchlist": p.on }))),
         )
     }
 
@@ -851,7 +1005,7 @@ impl Exhibit {
 
     #[tool(
         title = "Hang an exhibition",
-        description = "Hang an exhibition on the owner's Home screen: a title, a wall text and 3 to 24 films or shows the owner has, each with a short note. Give an id to replace that exhibition. Six hang at most; a new one takes down the oldest. Give for_days when it belongs to a moment (tonight, a weekend, a season) so it comes down by itself. The chat shows it as it hangs.",
+        description = "Hang an exhibition on the owner's Home screen: a title, a wall text and 3 to 24 films or shows, each with a short note. They may be the owner's or not, in any mix: name one they do not have by tmdb_id and kind from find_works; it hangs unlit and cannot play, and goes from Exhibit when the exhibition comes down unless something else holds it. Give an id to replace that exhibition. Six hang at most; a new one takes down the oldest. Give for_days when it belongs to a moment (tonight, a weekend, a season) so it comes down by itself. The chat shows it as it hangs.",
         annotations(destructive_hint = false, open_world_hint = false),
         meta = wall::tool_meta()
     )]
@@ -859,18 +1013,21 @@ impl Exhibit {
         &self,
         Parameters(p): Parameters<HangParams>,
     ) -> Result<CallToolResult, McpError> {
+        let works = p
+            .works
+            .into_iter()
+            .map(|w| {
+                Ok(Hang {
+                    work: target(w.id, w.tmdb_id, w.kind)?,
+                    note: w.note,
+                })
+            })
+            .collect::<Result<Vec<Hang>, McpError>>()?;
         let e = NewExhibition {
             id: p.id,
             title: p.title,
             wall_text: p.wall_text,
-            works: p
-                .works
-                .into_iter()
-                .map(|w| Hang {
-                    id: w.id,
-                    note: w.note,
-                })
-                .collect(),
+            works,
             curator: p.curator,
             until: until(p.for_days, 86_400.0),
         };
@@ -880,10 +1037,11 @@ impl Exhibit {
             Err(e) => return reply(Err(e)),
         };
         // The chat's view of it; the agent already knows what it hung.
-        let works: Vec<Value> = e
-            .works
+        let hung = lib.exhibition(id).ok().flatten();
+        let works: Vec<Value> = hung
             .iter()
-            .filter_map(|w| wall::work(&lib, w.id, &w.note).ok())
+            .flat_map(|h| &h.works)
+            .filter_map(|w| wall::work(&lib, w.item.id, &w.note).ok())
             .collect();
         Ok(wall::answer(
             json!({ "id": id, "hung": true }),
@@ -1029,7 +1187,7 @@ impl Exhibit {
 
     #[tool(
         title = "Find leads in the collection",
-        description = "Where a curator might look: owned works waiting longest unplayed, works left half-way, the keywords of what the owner loved or rated highly, keywords with the most unseen works, directors partly seen, and directors with several works none of them seen. Facts, not picks: choose from them.",
+        description = "Where a curator might look: owned works waiting longest unplayed, works left half-way, the keywords of what the owner loved or rated highly, keywords with the most unseen works, directors partly seen, directors with several works none of them seen, and pointed_to: the works the library keeps leading to that the owner does not have. Facts, not picks: choose from them.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     fn curation_leads(&self) -> Result<CallToolResult, McpError> {
@@ -1050,15 +1208,22 @@ impl Exhibit {
         let counts = |list: &[exhibit_core::filter::Count<String>]| -> Vec<Value> {
             list.iter().map(|c| json!([c.value, c.count])).collect()
         };
-        reply(self.lib().leads().map(|l| {
+        let lib = self.lib();
+        // TMDB may be out of reach; the rest stands without it.
+        let pointed: Vec<Value> = lib
+            .pointed_to(None, 10)
+            .map(|r| r.iter().map(found).collect())
+            .unwrap_or_default();
+        reply(lib.leads().map(|l| {
             lean(json!({
+                "pointed_to": pointed,
                 "waiting_longest": aged(&l.waiting_longest),
                 "left_unfinished": aged(&l.left_unfinished),
                 "loved_keywords": counts(&l.loved_keywords),
                 "unexplored_keywords": counts(&l.unexplored_keywords),
                 "directors_part_seen": people(&l.directors_part_seen),
                 "directors_unseen": people(&l.directors_unseen),
-                "note": "since: unix seconds it came in (waiting) or was last played (unfinished). Keywords are [keyword, works]. Directors are [name, watched, works]."
+                "note": "since: unix seconds it came in (waiting) or was last played (unfinished). Keywords are [keyword, works]. Directors are [name, watched, works]. pointed_from: how many of the library's works TMDB recommends it after."
             }))
         }))
     }
@@ -1212,13 +1377,9 @@ impl Exhibit {
         &self,
         Parameters(p): Parameters<MatchParams>,
     ) -> Result<CallToolResult, McpError> {
-        let kind = match p.kind {
-            MatchKind::Movie => ItemKind::Movie,
-            MatchKind::Show => ItemKind::Show,
-        };
         reply(
             self.lib()
-                .apply_match(p.id, p.tmdb_id, kind)
+                .apply_match(p.id, p.tmdb_id, p.kind.into())
                 .map(|()| json!({ "matched": true })),
         )
     }
@@ -1247,9 +1408,9 @@ impl Exhibit {
             Ok(d) => d,
             Err(e) => return reply(Err(e)),
         };
-        if detail.files.is_empty() && detail.item.kind == ItemKind::Movie {
+        if !detail.in_library {
             return reply(Ok(
-                json!({ "playing": false, "why": "the owner does not have this film" }),
+                json!({ "playing": false, "why": "the owner does not have this work" }),
             ));
         }
         if !detail.available {

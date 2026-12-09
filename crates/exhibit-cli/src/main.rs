@@ -9,7 +9,8 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand, ValueEnum};
 use exhibit_core::filter::{Picture, Resolution, Seen, Sound};
-use exhibit_core::model::Id;
+use exhibit_core::hold::{Target, WorkRef};
+use exhibit_core::model::{Id, ItemKind};
 use exhibit_core::query::Sort;
 use exhibit_core::{Error, Library};
 use serde_json::{Value, json};
@@ -152,6 +153,50 @@ enum Command {
         #[arg(long, default_value_t = 30)]
         limit: u32,
     },
+    /// Films, shows and people on TMDB, owned or not, each with what you have, have watched and
+    /// have on your watchlist; holds nothing in Exhibit
+    Find {
+        /// Free text: a title, a name
+        text: Option<String>,
+        /// A person's films and shows, by name
+        #[arg(long)]
+        person: Option<String>,
+        /// A person's films and shows, by TMDB id
+        #[arg(long)]
+        person_id: Option<i64>,
+        /// Works by TMDB id, as movie:603 or show:1399
+        #[arg(long = "tmdb", value_parser = work_ref)]
+        works: Vec<WorkRef>,
+        #[arg(long, value_enum)]
+        kind: Option<MatchKind>,
+        #[arg(long)]
+        limit: Option<u32>,
+    },
+    /// The works your library keeps leading to that you do not have, or with --from, those TMDB
+    /// recommends after one work
+    Beyond {
+        #[arg(long)]
+        from: Option<Id>,
+        #[arg(long, default_value_t = 10)]
+        limit: u32,
+    },
+    /// Put a work on your watchlist, or take it off with --unset: by id, or as movie:603 or
+    /// show:1399 for one you do not have
+    Want {
+        #[arg(value_parser = target)]
+        work: Target,
+        #[arg(long)]
+        unset: bool,
+    },
+    /// The cache of TMDB answers about works Exhibit does not hold: how full it is, its limit
+    Cache {
+        /// Set the limit, in megabytes
+        #[arg(long)]
+        limit: Option<u32>,
+        /// Empty it
+        #[arg(long)]
+        clear: bool,
+    },
     #[command(subcommand)]
     Tools(ToolsCmd),
     #[command(subcommand)]
@@ -239,7 +284,8 @@ enum ReviewCmd {
 enum ExhibitionCmd {
     List,
     /// Hang one from a JSON file ("-" for stdin): {"title", "wall_text", "works": [{"id",
-    /// "note"}], "curator", "id" to replace one, "until" in unix seconds}
+    /// "note"}, or {"kind", "tmdb_id", "note"} for a work you do not have], "curator", "id" to
+    /// replace one, "until" in unix seconds}
     Hang {
         file: PathBuf,
         /// Comes down by itself after this many days
@@ -402,6 +448,28 @@ enum MatchKind {
     Show,
 }
 
+/// A TMDB work as `movie:603` or `show:1399`.
+fn work_ref(s: &str) -> Result<WorkRef, String> {
+    let (kind, id) = s
+        .split_once(':')
+        .ok_or_else(|| format!("{s}: give movie:<tmdb id> or show:<tmdb id>"))?;
+    let kind = match kind {
+        "movie" => ItemKind::Movie,
+        "show" => ItemKind::Show,
+        k => return Err(format!("{k}: a work is a movie or a show")),
+    };
+    let tmdb_id = id.parse().map_err(|_| format!("{id}: not a TMDB id"))?;
+    Ok(WorkRef { kind, tmdb_id })
+}
+
+/// A work by Exhibit's id, or by TMDB's as `movie:603`.
+fn target(s: &str) -> Result<Target, String> {
+    match s.parse() {
+        Ok(id) => Ok(Target::Id { id }),
+        Err(_) => work_ref(s).map(Target::Tmdb),
+    }
+}
+
 /// Parses a value by its name in the core's JSON (`full_hd`, `dts_x`).
 fn named<T: serde::de::DeserializeOwned>(s: &str) -> Result<T, String> {
     serde_json::from_value(Value::String(s.into())).map_err(|e| e.to_string())
@@ -462,6 +530,7 @@ enum ShelfArg {
     Recent,
     Unwatched,
     Loved,
+    Watchlist,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
