@@ -202,7 +202,10 @@ the artwork and from the lamp, one warm white at every hour (owner, 2026-12: not
   Home; about 1.5 s, silent, any button skips without acting on Home; one switch in Settings.
 
 **Input.** One focus system for gamepad, keyboard and mouse. A d-pad and four buttons reach
-everything. Back only, no forward; it returns to where the owner was. "← Back" stands in the bar
+everything. On a work (owner, 2026-12): A plays or resumes; X (`m`, right-click) opens its menu on
+the marks, Watched, Loved and the watchlist as checkboxes, so X then A marks it, then all else A
+does not already do, Details first; RT (`i`) opens Details; `w` and `l` turn the marks over from
+the keys, and the menu shows those keys beside them. Back only, no forward; it returns to where the owner was. "← Back" stands in the bar
 on stacked screens; the mouse's back button is Back. Hints follow the last device: pad glyphs, key
 caps, nothing for the mouse. The window opens full screen and remembers a change.
 

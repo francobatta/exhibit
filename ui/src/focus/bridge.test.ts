@@ -297,6 +297,23 @@ test("[ and ] ask for the previous and next section; m opens the focused item's 
   expect(menus).toBe(1);
 });
 
+test("on a work, i opens its Details and w and l turn its marks over; elsewhere they do nothing", () => {
+  const did: string[] = [];
+  cleanups.push(installShortcuts({ onAsk: () => {}, onSection: () => {} }));
+  const page = scope("home");
+  const g = group("g", shelf1, page);
+  g.items.push(button("work", g.el, { onDetails: () => did.push("details"), onMark: (m) => did.push(m) }));
+  g.items.push(button("plain", g.el));
+  g.items[0]!.focus();
+  press("i");
+  press("w");
+  press("l");
+  g.items[1]!.focus();
+  expect(press("i").defaultPrevented).toBe(false);
+  press("w");
+  expect(did).toEqual(["details", "watched", "loved"]);
+});
+
 test("a key on nothing focused enters the first group", () => {
   const { a } = twoShelves();
   (document.activeElement as HTMLElement | null)?.blur();

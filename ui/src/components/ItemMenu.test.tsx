@@ -35,7 +35,9 @@ const select = () =>
     await sleep(60);
   });
 const focusedText = () => document.activeElement?.textContent ?? "";
-const menuLabels = () => [...document.querySelectorAll('[role="menuitem"]')].map((m) => m.firstElementChild?.textContent);
+const menuLabels = () => [...document.querySelectorAll('[role="menuitem"]')].map((m) => m.firstElementChild?.firstChild?.textContent);
+const marks = () =>
+  [...document.querySelectorAll('[role="menuitemcheckbox"]')].map((m) => [m.children[1]?.textContent, m.getAttribute("aria-checked")]);
 
 // A menu left open when a test ends holds UI SDK's layer stack and delays the next test's.
 async function close() {
@@ -77,13 +79,20 @@ async function open(item: ItemSummary, opener: HTMLElement) {
   await tick(20);
 }
 
-test("opens on the work's actions with the first one focused, from the full record", async () => {
+test("opens on the marks, watched first, then what A does not already do, from the full record", async () => {
   const item = summary({ id: 7, progress: 0.56 });
   const { opener } = setup(item);
   await open(item, opener);
-  expect(focusedText()).toContain("Resume");
+  expect(focusedText()).toStartWith("Watched");
   await tick();
-  expect(menuLabels().slice(0, 2)).toEqual(["Resume from 1:04:12", "Play from the start"]);
+  expect(marks()).toEqual([
+    ["Watched", "false"],
+    ["Loved", "false"],
+    ["Watchlist", "false"],
+  ]);
+  // A resumes on the work, so the menu offers the start instead, and Details next.
+  expect(menuLabels().slice(0, 2)).toEqual(["Play from the start", "Details"]);
+  expect(menuLabels()).not.toContain("Resume from 1:04:12");
   await close();
 });
 
@@ -104,7 +113,8 @@ test("a choice runs once the menu has closed", async () => {
   const { opener } = setup(item);
   await open(item, opener);
   await tick();
-  for (let i = 0; i < 12 && !focusedText().startsWith("Mark as watched"); i++) await press("ArrowDown");
+  // X then A: the menu opens on Watched.
+  expect(focusedText()).toStartWith("Watched");
   await select();
   await tick(80);
   expect(tauri.calls().filter((c) => c.cmd === "set_watched")[0]?.args).toEqual({ id: 7, watched: true });

@@ -14,12 +14,17 @@ import { fieldKeeps, isTextField } from "./input/keys";
 export type Box = SpatialRect;
 export type Dir = readonly [number, number];
 export type InputMode = "pad" | "keys" | "pointer";
+export type WorkMark = "watched" | "loved";
 
 export interface ItemHandlers {
   key: string;
   onSelect?: () => void;
   onMenu?: () => void;
   onBack?: () => void;
+  /** RT or `i`: the work's Details. */
+  onDetails?: () => void;
+  /** `w` and `l`: the work's watched and loved marks, turned over. */
+  onMark?: (mark: WorkMark) => void;
   disabled?: boolean;
   /** What A does here, for the hints ("Play", "Type"); default "Select". */
   hint?: string;
@@ -425,6 +430,8 @@ export function openMenu(): void {
   menuAction()?.();
 }
 
+const focused = () => handlersOf(document.activeElement);
+
 /** What Y does: the topmost modal's onAsk while one is open, else `ask`. */
 function askAction(ask: () => void): (() => void) | undefined {
   const modal = topModal();
@@ -503,7 +510,8 @@ export function installBridge(): () => void {
 
 /**
  * The global keys, through UI SDK's shared shortcuts: `/` and Ctrl+K ask, `[` and `]` change
- * section, `m` opens the focused item's menu. Plain keys never fire inside a text field. A UI SDK
+ * section, `m` opens the focused item's menu; on a work, `i` opens its Details and `w` and `l` turn
+ * over its watched and loved marks. Plain keys never fire inside a text field. A UI SDK
  * modal pauses the section keys, as page shortcuts; ask and menu belong to the topmost modal scope
  * (UI SDK `layer`) and run there only when it, or the focused item, has something for them.
  */
@@ -520,6 +528,9 @@ export function installShortcuts(actions: {
     registerShortcut("[", () => actions.onSection(-1), { description: "Previous section" }),
     registerShortcut("]", () => actions.onSection(1), { description: "Next section" }),
     registerShortcut("m", openMenu, { description: "Item menu", layer, when: () => menuAction() !== undefined }),
+    registerShortcut("i", () => focused()?.onDetails?.(), { description: "Details", layer, when: () => focused()?.onDetails !== undefined }),
+    registerShortcut("w", () => focused()?.onMark?.("watched"), { description: "Watched", layer, when: () => focused()?.onMark !== undefined }),
+    registerShortcut("l", () => focused()?.onMark?.("loved"), { description: "Loved", layer, when: () => focused()?.onMark !== undefined }),
   ];
   return () => {
     for (const off of offs) off();

@@ -1,6 +1,6 @@
 import { act, cleanup } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { activeKey, press, screens, select, settle, until } from "../../test/app";
+import { activeKey, screens, select, settle, until } from "../../test/app";
 import { tauri } from "../../test/setup";
 import { SHOW, fakeShow } from "../../test/show";
 import { useItemMenu } from "@/components/ItemMenu";
@@ -26,7 +26,7 @@ test("on entry the next unwatched episode has focus and its season is chosen", a
   expect(document.querySelector('[data-focus-key="season:102"]')?.hasAttribute("data-pressed")).toBe(true);
 });
 
-test("Mark all as watched on the show's menu marks the show once", async () => {
+test("Watched on the show's menu marks the whole show once", async () => {
   fakeShow(12);
   tauri.handle("set_watched", () => null);
   screens({ screen: "show", id: SHOW });
@@ -40,7 +40,7 @@ test("Mark all as watched on the show's menu marks the show once", async () => {
     openMenu();
   });
   await until(() => document.activeElement?.closest('[role="menu"]') != null);
-  for (let i = 0; i < 12 && !document.activeElement?.textContent?.startsWith("Mark all as watched"); i++) await press("ArrowDown");
+  expect(document.activeElement?.textContent).toStartWith("Watched");
   await select();
   await settle(120);
   expect(tauri.calls().filter((c) => c.cmd === "set_watched").map((c) => c.args)).toEqual([{ id: SHOW, watched: true }]);

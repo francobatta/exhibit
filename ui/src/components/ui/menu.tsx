@@ -1,4 +1,5 @@
 import {
+  MenuCheckboxItem as CheckboxPart,
   MenuContent as ContentPart,
   MenuGroupLabel as LabelPart,
   MenuItem as ItemPart,
@@ -38,14 +39,16 @@ export function MenuLabel({ className, ...props }: Styled<ComponentProps<typeof 
 
 /**
  * An action: dim at rest, label white with a short lamp bar at its left edge when highlighted.
- * `hint` is a second line under the label, such as why the action cannot run now.
+ * `hint` is a second line under the label, such as why the action cannot run now; `trail` sits at
+ * the row's end, such as the button that runs it from anywhere.
  */
 export function MenuItem({
   className,
   children,
   hint,
+  trail,
   ...props
-}: Omit<Styled<ComponentProps<typeof ItemPart>>, "children"> & { children: ReactNode; hint?: ReactNode }) {
+}: Omit<Styled<ComponentProps<typeof ItemPart>>, "children"> & { children: ReactNode; hint?: ReactNode; trail?: ReactNode }) {
   return (
     <ItemPart
       className={cn(
@@ -57,9 +60,41 @@ export function MenuItem({
       )}
       {...props}
     >
-      <span>{children}</span>
+      <span className="flex items-center justify-between gap-4">
+        {children}
+        {trail}
+      </span>
       {hint !== undefined && <span className="font-text text-caption text-label-faint">{hint}</span>}
     </ItemPart>
+  );
+}
+
+/**
+ * A state the work holds or not, as the item menu's marks: the item's icon fills and its label
+ * lights while checked. `trail` sits at the row's end, such as the key that turns it over.
+ */
+export function MenuCheckboxItem({
+  className,
+  children,
+  icon,
+  trail,
+  ...props
+}: Omit<Styled<ComponentProps<typeof CheckboxPart>>, "children"> & { children: ReactNode; icon: ReactNode; trail?: ReactNode }) {
+  return (
+    <CheckboxPart
+      className={cn(
+        "relative flex cursor-default items-center gap-4 px-6 py-2.5 font-display text-lead font-ui text-label-dim outline-none",
+        "data-checked:text-label data-highlighted:bg-lamp/10 data-highlighted:text-label focus:bg-lamp/10 focus:text-label",
+        "before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-lamp before:opacity-0",
+        "data-highlighted:before:opacity-100 focus:before:opacity-100",
+        className,
+      )}
+      {...props}
+    >
+      <span className="grid size-[1.1em] place-items-center">{icon}</span>
+      <span className="flex-1">{children}</span>
+      {trail}
+    </CheckboxPart>
   );
 }
 

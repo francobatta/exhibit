@@ -11,8 +11,11 @@ import { useStatus } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 import { useNav } from "@/nav/stack";
 
-/** A, Left and Right, X, Y, LB/RB, the Menu button and B; as keys Enter, the arrows, M, /, [ ], none, Esc. */
-export type HintAction = "select" | "adjust" | "menu" | "ask" | "sections" | "views" | "done" | "back";
+/**
+ * A, Left and Right, X, RT, Y, LB/RB, the Menu button and B; as keys Enter, the arrows, M, I, /, [ ],
+ * none, Esc. Watched and loved are keys alone (W, L), shown beside them in the item menu.
+ */
+export type HintAction = "select" | "adjust" | "menu" | "details" | "watched" | "loved" | "ask" | "sections" | "views" | "done" | "back";
 
 export interface Hint {
   action: HintAction;
@@ -40,6 +43,7 @@ export function hints(item: ItemHandlers | null, at: HintContext): Hint[] {
   if ((item?.onSelect || item?.hint) && !item.disabled) out.push({ action: "select", label: item.hint ?? t("hints.select") });
   if (item?.adjust) out.push({ action: "adjust", label: item.adjust });
   if (item?.onMenu) out.push({ action: "menu", label: t("hints.menu") });
+  if (item?.onDetails) out.push({ action: "details", label: t("actions.details") });
   if (at.canAsk) out.push({ action: "ask", label: at.askLabel });
   if (item?.leap) out.push({ action: "sections", label: item.leap });
   else if (at.sections) out.push({ action: "sections", label: t("hints.sections") });
@@ -48,7 +52,7 @@ export function hints(item: ItemHandlers | null, at: HintContext): Hint[] {
   return out;
 }
 
-const PAD: Record<Exclude<HintAction, "sections" | "views" | "done" | "adjust">, string> = { select: "A", menu: "X", ask: "Y", back: "B" };
+const PAD: Record<"select" | "menu" | "ask" | "back", string> = { select: "A", menu: "X", ask: "Y", back: "B" };
 
 /** A face button: a filled disc with its letter. */
 function Disc({ children }: { children: ReactNode }) {
@@ -125,6 +129,8 @@ export function Glyph({ action, mode }: { action: HintAction; mode: Exclude<Inpu
     if (action === "done") return <MenuGlyph />;
     if (action === "views") return <ViewGlyph />;
     if (action === "adjust") return <DpadSides />;
+    if (action === "details") return <Shoulder>RT</Shoulder>;
+    if (action === "watched" || action === "loved") return null;
     return <Disc>{PAD[action]}</Disc>;
   }
   switch (action) {
@@ -139,6 +145,12 @@ export function Glyph({ action, mode }: { action: HintAction; mode: Exclude<Inpu
       );
     case "menu":
       return <Cap>M</Cap>;
+    case "details":
+      return <Cap>I</Cap>;
+    case "watched":
+      return <Cap>W</Cap>;
+    case "loved":
+      return <Cap>L</Cap>;
     case "ask":
       return <Cap>/</Cap>;
     case "sections":
