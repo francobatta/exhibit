@@ -597,6 +597,7 @@ export function FocusScope({
           if (next) return;
           // UI SDK runs this before it returns focus, and since beta.25 a dialog opened from here
           // (a confirm) no longer falls back to the opener: return focus first.
+          // https://github.com/vercel-labs/ui/issues/2185
           const a = document.activeElement;
           const content = node?.closest('[role="dialog"]') ?? node;
           if (a === null || a === document.body || content?.contains(a)) back.current()?.focus({ preventScroll: true });
