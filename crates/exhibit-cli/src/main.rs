@@ -116,6 +116,8 @@ enum Command {
     },
     #[command(subcommand)]
     Review(ReviewCmd),
+    /// What wants the owner now: no player, a drive away, a failed service sync, files to review
+    Notices,
     History {
         #[arg(long, default_value_t = 20)]
         limit: u32,

@@ -72,6 +72,8 @@ fn main() {
             commands::item,
             commands::shelf,
             commands::needs_review,
+            commands::notices,
+            commands::mark_notices_seen,
             commands::history,
             commands::set_watched,
             commands::set_loved,

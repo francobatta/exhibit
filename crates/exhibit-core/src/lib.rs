@@ -22,6 +22,7 @@ mod memo;
 pub mod model;
 pub(crate) mod mpv_ipc;
 pub mod nfo;
+pub mod notice;
 mod par;
 pub mod parse;
 pub mod player;

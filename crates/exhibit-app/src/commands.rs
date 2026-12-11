@@ -12,6 +12,7 @@ use exhibit_core::filter::Facets;
 use exhibit_core::hold::{Target, WorkRef};
 use exhibit_core::identify::IdentifyScope;
 use exhibit_core::model::{Candidate, CastMember, Id, ItemKind, Source};
+use exhibit_core::notice::Notice;
 use exhibit_core::query::{HistoryEntry, ItemDetail, ItemSummary, SearchQuery, Shelf};
 use exhibit_core::similar::Similar;
 use exhibit_core::tools::{Tool, ToolStatus};
@@ -89,6 +90,19 @@ pub fn shelf(state: State<'_, AppState>, shelf: Shelf, limit: u32) -> ApiResult<
 #[tauri::command(async)]
 pub fn needs_review(state: State<'_, AppState>) -> ApiResult<Vec<ItemDetail>> {
     Ok(state.lib().needs_review()?)
+}
+
+/// What wants the owner now, most pressing first, each with whether they have seen it.
+#[tauri::command(async)]
+pub fn notices(state: State<'_, AppState>) -> ApiResult<Vec<Notice>> {
+    Ok(state.lib().notices()?)
+}
+
+/// The owner has opened the notices: those named stay unlit until they grow or return.
+#[tauri::command(async)]
+pub fn mark_notices_seen(state: State<'_, AppState>, ids: Vec<String>) -> ApiResult<()> {
+    state.lib().mark_notices_seen(&ids)?;
+    Ok(())
 }
 
 #[tauri::command(async)]

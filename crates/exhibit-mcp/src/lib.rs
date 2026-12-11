@@ -1369,6 +1369,27 @@ impl Exhibit {
     }
 
     #[tool(
+        title = "What needs the owner",
+        description = "What stands in the owner's notices now, most pressing first: no player (mpv) found, a folder whose drive is away, a switched-on service whose last sync failed (with its error code), files in needs review. Each clears only when its cause is fixed; tell the owner what to do, and use needs_review for the files.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    fn notices(&self) -> Result<CallToolResult, McpError> {
+        reply(self.lib().notices().map(|all| {
+            Value::Array(
+                all.into_iter()
+                    .map(|n| {
+                        let mut v = serde_json::to_value(n).unwrap_or_default();
+                        if let Value::Object(m) = &mut v {
+                            m.remove("seen");
+                        }
+                        v
+                    })
+                    .collect(),
+            )
+        }))
+    }
+
+    #[tool(
         title = "Match a file",
         description = "Match a work in needs review to a TMDB film or show, for good. Only when the file's name, year and length agree with it.",
         annotations(destructive_hint = false, open_world_hint = false)

@@ -17,6 +17,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("migrations/010_item_tree.sql"),
     include_str!("migrations/011_curator.sql"),
     include_str!("migrations/012_beyond_library.sql"),
+    include_str!("migrations/013_notices.sql"),
 ];
 
 /// Data directory: `EXHIBIT_DATA_DIR` if set, else `%APPDATA%\exhibit`.
