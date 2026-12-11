@@ -192,7 +192,7 @@ the artwork and from the lamp, one warm white at every hour (owner, 2026-12: not
   Services (TMDB, then each service), AI agents (Claude, ChatGPT, another agent, agent key),
   Display (language, dates, full screen, intro). The rail is the rooms' names alone, and a room
   opens on its controls with no lede: a line stays only where the controls would mislead without it
-  (owner, 2026-12). A room fades at its top only once it has scrolled. Focus on a name opens its room; Right or A goes in; Left from a control with
+  (owner, 2026-12). A room fades at its top only once it has scrolled. Focus on a name opens its room (the mouse's hover only lights a name; a click opens it); Right or A goes in; Left from a control with
   nothing beside it comes back. Large type and controls throughout; a switch is its whole row.
   Each tool, app and service stands in a box: its mark, its name and switch, what it needs beneath;
   a service that is off shows only its head, and Forget or Sign out stands at its last row's end.

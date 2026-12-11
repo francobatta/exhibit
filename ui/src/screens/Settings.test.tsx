@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { activeKey, screens, select, settle } from "../../test/app";
 import { tauri } from "../../test/setup";
 import { useBackdrop } from "@/components/Backdrop";
-import { focusItem, installBridge } from "@/focus/bridge";
+import { focusItem, installBridge, useFocusState } from "@/focus/bridge";
 import type { LibraryStatus, ToolStatus } from "@/lib/api";
 import { useNav } from "@/nav/stack";
 import { keyError } from "@/components/Services";
@@ -227,6 +227,32 @@ test("moving down the rail opens each room, and Settings opens again in the room
   await settle(120);
   expect(activeKey()).toBe("room:display");
   expect(document.querySelector('[data-focus-key="display:intro"]')).not.toBeNull();
+});
+
+test("with the mouse, a room's name lights as the pointer passes and opens on a click; a key then opens the lit one", async () => {
+  await openRoom("library");
+  const tab = (room: string) => document.querySelector<HTMLButtonElement>(`[data-focus-key="room:${room}"]`)!;
+
+  // The pointer's move has set the mode before it focuses the name it is over.
+  act(() => useFocusState.getState().setMode("pointer"));
+  await act(async () => tab("display").focus());
+  await settle();
+  expect(activeKey()).toBe("room:display");
+  expect(document.querySelector('[data-focus-key="folders:add"]')).not.toBeNull();
+  expect(document.querySelector('[data-focus-key="display:intro"]')).toBeNull();
+
+  await act(async () => tab("display").click());
+  await settle();
+  expect(document.querySelector('[data-focus-key="display:intro"]')).not.toBeNull();
+  expect(activeKey()).toBe("room:display");
+
+  await act(async () => tab("agents").focus());
+  await settle();
+  expect(document.querySelector('[data-focus-key="display:intro"]')).not.toBeNull();
+  act(() => useFocusState.getState().setMode("keys"));
+  await settle();
+  expect(document.querySelector('[data-focus-key="display:intro"]')).toBeNull();
+  expect(tab("agents").getAttribute("aria-selected")).toBe("true");
 });
 
 test("Settings stands on the bare wall, and Back gives the screen beneath its backdrop again", async () => {

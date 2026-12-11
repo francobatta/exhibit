@@ -4,7 +4,8 @@
 // download for both). Services: TMDB and each outside service, in a box of its own.
 // AI agents: Claude, ChatGPT, any other agent, and the agent key. Display: language, dates, full
 // screen and the intro. The rail holds only the rooms' names, and a room says no more than its
-// controls need. Moving down the rail opens each room; Right or A goes in, Left comes back.
+// controls need. Moving down the rail opens each room; Right or A goes in, Left comes back. The
+// mouse only lights a name as it passes; a click opens the room.
 // Opening it detects the tools again. Opened from the mpv error or Fix match, it lands on the
 // control that fixes it.
 
@@ -26,7 +27,7 @@ import { ErrorState, Loading } from "@/components/states";
 import { Tabs, TabsList, TabsMarker, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { toast } from "@/components/ui/toast";
 import { Toggle } from "@/components/ui/toggle";
-import { focusItem } from "@/focus/bridge";
+import { focusItem, useFocusState } from "@/focus/bridge";
 import { FocusGroup, FocusScope, useFocusItem, useInputMode } from "@/focus/react";
 import {
   DATE_FORMATS,
@@ -93,6 +94,7 @@ export function Settings({ part }: { part?: SettingsPart }) {
 
 function Rooms({ status, tools, part }: { status: LibraryStatus; tools: ToolStatus[]; part?: SettingsPart }) {
   const t = useT();
+  const mode = useInputMode();
   // Where to land is fixed as Settings opens, so detecting the tools again never moves focus.
   const [landing] = useState(() => settingsLanding(part, tools));
   const [room, setRoom] = useState<Room>(() => roomOf(part));
@@ -117,6 +119,7 @@ function Rooms({ status, tools, part }: { status: LibraryStatus; tools: ToolStat
         <h1 className="px-edge pt-4 pb-10 font-display text-title font-title tracking-title text-label">{t("settings.title")}</h1>
         <Tabs
           value={room}
+          activation={mode === "pointer" ? "manual" : "automatic"}
           onValueChange={(next) => next !== null && open(next as Room)}
           orientation="vertical"
           className="grid min-h-0 flex-1 grid-cols-[var(--settings-rail)_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] gap-x-20 px-edge"
@@ -155,8 +158,8 @@ function Rooms({ status, tools, part }: { status: LibraryStatus; tools: ToolStat
 }
 
 /**
- * A room's name on the rail. Focus opens the room, so the owner sees each one as they pass;
- * Right or A goes into it.
+ * A room's name on the rail. With the pad or the keys, focus opens the room, so the owner sees each
+ * one as they pass; Right or A goes into it. The mouse's hover only lights it, and a click opens it.
  */
 function RoomTab({ room, name, onOpen }: { room: Room; name: string; onOpen: (room: Room) => void }) {
   const mode = useInputMode();
@@ -165,6 +168,10 @@ function RoomTab({ room, name, onOpen }: { room: Room; name: string; onOpen: (ro
     // A click only opens the room; the pad's A and Enter go in.
     onSelect: () => mode !== "pointer" && enterRoom(room),
   });
+  // A key or the pad taking over from the mouse on a lit name opens its room, so Right goes into it.
+  useEffect(() => {
+    if (focused && mode !== "pointer") onOpen(room);
+  }, [focused, mode, onOpen, room]);
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (e.key === "ArrowRight" && !e.defaultPrevented && enterRoom(room)) {
       e.preventDefault();
@@ -180,7 +187,8 @@ function RoomTab({ room, name, onOpen }: { room: Room; name: string; onOpen: (ro
       onKeyDown={onKeyDown}
       onFocus={(e: FocusEvent<HTMLButtonElement>) => {
         props.onFocus(e);
-        onOpen(room);
+        // Read live: the hover that moved focus has set the mode before React renders it.
+        if (useFocusState.getState().mode !== "pointer") onOpen(room);
       }}
       className="group flex flex-col items-start text-left outline-none"
     >
