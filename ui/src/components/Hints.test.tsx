@@ -53,6 +53,17 @@ test("the pad sees its buttons, the keyboard its keys, the mouse nothing", () =>
   expect(shown()).toBeNull();
 });
 
+test("on a work, Details stands after the menu: RT on the pad, I on the keys", () => {
+  const work = { key: "x", onSelect: () => {}, onMenu: () => {}, onDetails: () => {}, onMark: () => {}, hint: "Play" };
+  expect(said(hints(work, at({ canAsk: false, sections: false, canBack: false })))).toBe("select Play, menu Menu, details Details");
+  useFocusState.setState({ item: work });
+  const r = line();
+  const shown = () => r.container.querySelector("[data-hints]")?.textContent;
+  expect(shown()).toBe("EnterPlayMMenuIDetails[]Sections");
+  act(() => useFocusState.getState().setMode("pad"));
+  expect(shown()).toBe("APlayXMenuRTDetailsLBRBSections");
+});
+
 test("a dialog has no sections, and one with its own hints hides the line", () => {
   useFocusState.setState({ mode: "pad", item: { key: "x", onSelect: () => {} }, canBack: true, modal: "confirm" });
   const r = line();

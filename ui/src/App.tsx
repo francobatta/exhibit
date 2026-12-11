@@ -3,6 +3,7 @@ import { MotionConfig } from "motion/react";
 import { lazy, Suspense, useLayoutEffect, useState } from "react";
 import { Backdrop } from "@/components/Backdrop";
 import { ConfirmHost } from "@/components/Dialog";
+import { NoticeSync, NoticeTray } from "@/components/Notices";
 import { Hints } from "@/components/Hints";
 import { Intro } from "@/components/Intro";
 import { ItemMenuHost } from "@/components/ItemMenu";
@@ -62,6 +63,7 @@ function Shell() {
         <Screens />
       )}
       {!onFirstRun && <TopBar />}
+      {!onFirstRun && <NoticeSync />}
     </>
   );
 }
@@ -85,6 +87,7 @@ export default function App() {
         <ItemMenuHost />
         <MatchPickerHost />
         <ConfirmHost />
+        <NoticeTray />
         <PlaybackHost />
         <Hints />
         <Toaster />

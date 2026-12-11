@@ -1,5 +1,6 @@
 // A work's state looks the same on every screen: a heart for loved, an eye for watched, a ribbon
-// for the watchlist (Lucide, shadcn's icon set). The icon fills when the state holds: by `on`, or inside a pressed toggle.
+// for the watchlist (Lucide, shadcn's icon set). The icon fills when the state holds: by `on`, or
+// inside a pressed toggle or a checked menu item.
 
 import { Bookmark, Eye, Heart, type LucideProps } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -12,7 +13,7 @@ export function LovedIcon({ on = false, className, ...props }: StateIconProps) {
   return (
     <Heart
       aria-hidden
-      className={cn(line, "in-data-pressed:fill-current", on && "fill-current", className)}
+      className={cn(line, "in-data-pressed:fill-current in-data-checked:fill-current", on && "fill-current", className)}
       {...props}
     />
   );
@@ -22,7 +23,7 @@ export function WatchlistIcon({ on = false, className, ...props }: StateIconProp
   return (
     <Bookmark
       aria-hidden
-      className={cn(line, "in-data-pressed:fill-current", on && "fill-current", className)}
+      className={cn(line, "in-data-pressed:fill-current in-data-checked:fill-current", on && "fill-current", className)}
       {...props}
     />
   );
@@ -33,7 +34,7 @@ export function WatchedIcon({ on = false, className, ...props }: StateIconProps)
   return (
     <Eye
       aria-hidden
-      className={cn(line, "in-data-pressed:[&_circle]:fill-current", on && "[&_circle]:fill-current", className)}
+      className={cn(line, "in-data-pressed:[&_circle]:fill-current in-data-checked:[&_circle]:fill-current", on && "[&_circle]:fill-current", className)}
       {...props}
     />
   );

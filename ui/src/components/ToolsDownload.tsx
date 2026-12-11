@@ -1,7 +1,7 @@
-// Downloading mpv and ffmpeg in one press: a button on first run, a box in Settings. Either keeps its
-// place and its focus while the download runs: its words become the progress, and a line of light
-// along its foot (a UI SDK Progress) fills as the bytes arrive. Beside it, where the builds come
-// from, and how the last download ended.
+// Downloading mpv and ffmpeg in one press: a box in Settings and on first run. It keeps its place
+// and its focus while the download runs: its words become the progress, and a line of light along
+// its foot (a UI SDK Progress) fills as the bytes arrive. Beside it, where the builds come from, and
+// how the last download ended.
 
 import type { DownloadStatus, ToolStatus } from "@/lib/api";
 import { useToolsDownload } from "@/lib/queries";
@@ -26,29 +26,6 @@ function Fill({ status }: { status: DownloadStatus }) {
   );
 }
 
-/** The button. A press while a download runs does nothing; the words say it is under way. */
-export function DownloadButton({
-  tools,
-  focusKey,
-  variant = "line",
-}: {
-  tools: ToolStatus[];
-  focusKey: string;
-  variant?: "solid" | "line";
-}) {
-  useT();
-  const { status, start } = useToolsDownload();
-  const progress = status && downloadProgress(status);
-  return (
-    <span className="relative inline-flex">
-      <FocusButton focusKey={focusKey} variant={variant} onSelect={start} className="min-w-(--download-control) tabular-nums">
-        <span aria-live="polite">{progress ?? downloadLabel(tools)}</span>
-      </FocusButton>
-      {status?.running && <Fill status={status} />}
-    </span>
-  );
-}
-
 /**
  * Settings' box, as an app's row is in AI agents: the download's mark and name, a line saying where
  * the builds come from (or how far it has come, or how the last one ended), and the action.
@@ -60,7 +37,7 @@ export function DownloadBox({ tools, focusKey }: { tools: ToolStatus[]; focusKey
   const outcome = status && downloadOutcome(status);
   return (
     <div className="relative">
-      <FocusButton focusKey={focusKey} onSelect={start} className="h-auto w-full justify-start gap-8 px-8 py-6 text-left whitespace-normal">
+      <FocusButton focusKey={focusKey} variant="box" onSelect={start} className="h-auto w-full justify-start gap-8 px-8 py-6 text-left whitespace-normal">
         <span aria-hidden className="size-(--app-mark) shrink-0">
           <PlateMark>
             <path d="M12 4v11" />
@@ -86,23 +63,6 @@ export function DownloadBox({ tools, focusKey }: { tools: ToolStatus[]; focusKey
         </span>
       </FocusButton>
       {status?.running && <Fill status={status} />}
-    </div>
-  );
-}
-
-/** Where the builds come from, then how the last download ended. */
-export function DownloadNote() {
-  useT();
-  const { status } = useToolsDownload();
-  const outcome = status && downloadOutcome(status);
-  return (
-    <div className="flex max-w-measure flex-col gap-2">
-      {outcome && (
-        <p role={outcome.failed ? "alert" : "status"} className="font-display text-(length:--fact-text) text-label">
-          {outcome.text}
-        </p>
-      )}
-      <p className="font-reading text-(length:--fact-text) leading-reading text-label-faint">{downloadNote()}</p>
     </div>
   );
 }

@@ -11,7 +11,7 @@ import { FocusGroup, useFocusItem, type GroupMove } from "@/focus/react";
 import type { ItemSummary } from "@/lib/api";
 import { glideScroll, remPx, rems, scrollBehavior, stopGlide } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { openItemMenu, useMenuOpenOn } from "./ItemMenu";
+import { openItemMenu, workKeys, useMenuOpenOn } from "./ItemMenu";
 import { ASPECT, Work, workLabel, type WorkShape } from "./Work";
 
 export interface ShelfProps {
@@ -91,6 +91,7 @@ const ShelfCell = memo(function ShelfCell({ shelf, item, index, lead, shape, siz
     key: itemKey(shelf, item),
     onSelect: () => onOpen(item),
     onMenu: menu ? () => openItemMenu(item, el.current) : undefined,
+    ...(menu ? workKeys(item) : {}),
     hint,
   });
   const menuOpen = useMenuOpenOn(el);

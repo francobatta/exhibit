@@ -17,8 +17,11 @@ export interface WallView {
 
 export const DEFAULT_VIEW: WallView = { sort: null, descending: false, filters: {} };
 
-/** The part of Settings to land on: the tools (mpv could not start), the TMDB key (Fix match without one). */
-export type SettingsPart = "tools" | "tmdb";
+/**
+ * The part of Settings to land on: the tools (mpv could not start), the TMDB key (Fix match without
+ * one), the folders (a drive is away), the services (a sync failed).
+ */
+export type SettingsPart = "tools" | "tmdb" | "folders" | "services";
 
 export type Route =
   | { screen: "home" }

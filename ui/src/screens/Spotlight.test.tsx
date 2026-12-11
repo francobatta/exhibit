@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { tauri } from "../../test/setup";
 import { detail, service, summary } from "../../test/fixtures";
 import { activeKey, press, screens, select } from "../../test/app";
-import { toast } from "@/components/ui/toast";
+import { toast } from "@ui-sdk/react/toast";
 import { installBridge } from "@/focus/bridge";
 import { usePlayback } from "@/lib/playback";
 import { FocusScope } from "@/focus/react";

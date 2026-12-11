@@ -89,6 +89,7 @@ pub fn run(lib: &Library, command: Command) -> Result<Value> {
         Command::Watched { id, unset } => lib.set_watched(id, !unset).and_then(|_| ok()),
         Command::Loved { id, unset } => lib.set_loved(id, !unset).and_then(|_| ok()),
         Command::Review(c) => review(lib, c),
+        Command::Notices => to_json(lib.notices()?),
         Command::History { limit } => to_json(lib.history(limit)?),
         Command::Taste(TasteCmd::Get) => to_json(lib.taste_profile()?),
         Command::Taste(TasteCmd::Set { text }) => lib.set_taste_profile(&text).and_then(|_| ok()),

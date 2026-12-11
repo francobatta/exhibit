@@ -4,7 +4,7 @@ import { activeKey, screens, select, settle } from "../../test/app";
 import { detail, mediaFile } from "../../test/fixtures";
 import { tauri } from "../../test/setup";
 import { SHOW, fakeShow } from "../../test/show";
-import { toast } from "@/components/ui/toast";
+import { toast } from "@ui-sdk/react/toast";
 import { installBridge } from "@/focus/bridge";
 import type { PlayEnded } from "./api";
 import { usePlayback } from "./playback";

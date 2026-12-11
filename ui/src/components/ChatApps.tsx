@@ -6,7 +6,7 @@
 import type { ReactNode } from "react";
 import chatgptMark from "@/assets/brands/chatgpt.png";
 import claudeMark from "@/assets/brands/claude.png";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FocusGroup } from "@/focus/react";
 import { useT } from "@/i18n";
 import * as api from "@/lib/api";
@@ -16,22 +16,29 @@ import { cn } from "@/lib/utils";
 import { useAddToChat, useAgentSetup } from "./AgentSetup";
 import { FocusButton } from "./FocusButton";
 import { Check, PlateMark } from "./marks";
-import { toast } from "./ui/toast";
+import { notify } from "@/lib/notices";
 
 const NAME: Record<ChatApp, string> = { claude: "Claude", chatgpt: "ChatGPT" };
 
-/** The rows, in a vertical focus group `id`; their keys are `<id>:claude`, `<id>:chatgpt`, `<id>:copy`. */
-export function ChatApps({ id }: { id: string }) {
+/**
+ * The rows, in a vertical focus group `id`; their keys are `<id>:claude`, `<id>:chatgpt`, `<id>:copy`.
+ * `onDone` hears the first time an app has Exhibit (or is about to) or the prompt is copied.
+ */
+export function ChatApps({ id, onDone }: { id: string; onDone?: () => void }) {
   const t = useT();
   const presence = useChatApps().data;
-  const { added, add, last, next } = useAddToChat();
+  const { added, add, last, next, done } = useAddToChat();
   const { copied, copy } = useAgentSetup();
+  const finished = done || copied;
+  useEffect(() => {
+    if (finished) onDone?.();
+  }, [finished, onDone]);
   const [fetching, setFetching] = useState<ChatApp | null>(null);
 
   const get = (app: ChatApp) =>
     api.getChatApp(app).then(
       () => setFetching(app),
-      (e: unknown) => toast.error({ title: t("agentSetup.getFailed", { reason: plain(e) }) }),
+      (e: unknown) => notify.problem(t("agentSetup.getFailed", { reason: plain(e) })),
     );
 
   // Only what to do next: where the app stands shows in its check and its action. That stays until
@@ -101,6 +108,7 @@ function AppRow(props: {
     <FocusButton
       focusKey={props.focusKey}
       onSelect={props.onSelect}
+      variant="box"
       className="h-auto w-full justify-start gap-8 px-8 py-6 text-left whitespace-normal"
     >
       <span aria-hidden className="size-(--app-mark) shrink-0">

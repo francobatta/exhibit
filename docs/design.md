@@ -183,20 +183,44 @@ the artwork and from the lamp, one warm white at every hour (owner, 2026-12: not
 - **Hero placard:** the title alone; the story (byline "director, year" over the description)
   beside the verdicts as large figures with their marks beneath; the file in two quiet lines
   (runtime, state, marks; then "English and 2 other languages, 19 subtitles"). Stacks where narrow.
-- **Needs review**, **Ask** (one button from anywhere, on-screen keyboard with a pad; plain search
+- **Needs review** is no section (owner, 2026-12): it opens from a box at the top of Settings >
+  Library while any file waits, and from its notice; Back returns there.
+- **Notices** (owner, 2026-12): one system for all Exhibit tells the owner, as wall labels. A notice
+  shows as a toast at the foot of the rail, lit, for a few seconds; the tray (the bar's label glyph,
+  between Ask and Settings, its count inside it and a lamp at its corner while any is new) opens over
+  that same column. What the library holds stands there until its cause is fixed, each with the one
+  action that fixes it: no player, a drive away, a failed service sync, files to review; it is told
+  as a toast when it arrives or grows. A problem the window meets is told, then kept until
+  dismissed; a note only passes. Opening the tray sees them all (kept in the library, so new means
+  new since last looked). Agents read the same list (`notices`).
+- **The bar's corner** (owner, 2026-12): the search field is the bar's widest thing, so it reads
+  from the couch as the way in: wide, taller than the bar's other controls, in the bar's own type,
+  a magnifier before its words and the device's search button after them (Y, `/`, none for the
+  mouse); it gives way before the sections do. Notices and Settings are larger icons, named
+  beneath them on focus or hover (UI SDK Tooltip).
+- **Ask** (one button from anywhere, on-screen keyboard with a pad; plain search
   until stage 4; under the library's band, "Not in your library" from TMDB, unlit, each opening its
-  room), **First run** (add a folder, offer to download missing tools, MDBList sign-in, then the AI agent).
-- **Settings:** one screen, in four rooms down a rail (owner, 2026-12): Library (folders, tools, the TMDB cache's size),
+  room), **First run** (add a folder, offer to download missing tools, MDBList sign-in, then the AI agent):
+  Settings walked in order, its steps down Settings' rail and the same boxes beside them, one main
+  action and Skip; B goes back a step, to where focus was (2026-12).
+- **Settings:** one screen, in four rooms down a rail (owner, 2026-12): Library (Needs review while any file waits, folders, tools, the TMDB cache's size),
   Services (TMDB, then each service), AI agents (Claude, ChatGPT, another agent, agent key),
   Display (language, dates, full screen, intro). The rail is the rooms' names alone, and a room
   opens on its controls with no lede: a line stays only where the controls would mislead without it
-  (owner, 2026-12). A room fades at its top only once it has scrolled. Focus on a name opens its room; Right or A goes in; Left from a control with
+  (owner, 2026-12). A room fades at its top only once it has scrolled. Focus on a name opens its room (the mouse's hover only lights a name; a click opens it); Right or A goes in; Left from a control with
   nothing beside it comes back. Large type and controls throughout; a switch is its whole row.
+  Each tool, app and service stands in a box: its mark, its name and switch, what it needs beneath;
+  a service that is off shows only its head, and Forget or Sign out stands at its last row's end.
+  Buttons are soft filled plates. Folders are tiles (the drive as the mark, the folder's name, what
+  it holds); a tile opens Scan it again and Remove, and past six the rest wait behind "Show all" (2026-12).
 - **Intro:** the lit E spawns, creeps while the library opens, then zooms through its hole onto
   Home; about 1.5 s, silent, any button skips without acting on Home; one switch in Settings.
 
 **Input.** One focus system for gamepad, keyboard and mouse. A d-pad and four buttons reach
-everything. Back only, no forward; it returns to where the owner was. "← Back" stands in the bar
+everything. On a work (owner, 2026-12): A plays or resumes; X (`m`, right-click) opens its menu on
+the marks, Watched, Loved and the watchlist as checkboxes, so X then A marks it, then all else A
+does not already do, Details first; RT (`i`) opens Details; `w` and `l` turn the marks over from
+the keys, and the menu shows those keys beside them. Back only, no forward; it returns to where the owner was. "← Back" stands in the bar
 on stacked screens; the mouse's back button is Back. Hints follow the last device: pad glyphs, key
 caps, nothing for the mouse. The window opens full screen and remembers a change.
 
@@ -206,7 +230,9 @@ per language with English as the base. Errors travel as codes with parameters an
 the window. The CLI stays English; mpv keeps its own language settings. No flash of English.
 
 **Scaling and speed.** Sized in `rem` against the window, so one layout serves a 4K TV at three
-metres and a monitor; the Wall shows more columns rather than offering a density setting. Several
+metres and a monitor; the Wall shows more columns rather than offering a density setting. When in
+doubt a size goes up: the smallest words are 1.125rem (18px at 1080p), running text 1.25rem, and the
+bar's mark, sections and Back read at 1.75rem or more (owner, 2026-12). Several
 thousand items scroll without dropped frames; artwork loads at its shown size. Every screen has
 designed empty, loading, offline and error states.
 

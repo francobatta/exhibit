@@ -13,6 +13,7 @@ const HEIGHT = {
   panel: "h-(--mark-panel)",
   line: "h-(--mark-line)",
   caption: "h-(--mark-caption)",
+  plate: "h-(--mark-plate) max-w-[70%]",
 };
 
 type Size = keyof typeof HEIGHT;

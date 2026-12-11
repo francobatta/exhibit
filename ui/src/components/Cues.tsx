@@ -7,13 +7,13 @@
 
 import type { KeyboardEvent, ReactNode } from "react";
 import { PlayGlyph, type Progress } from "@/components/ActionLine";
-import { openItemMenu } from "@/components/ItemMenu";
+import { openItemMenu, workKeys } from "@/components/ItemMenu";
 import { buttonVariants } from "@/components/ui/button";
 import { LovedIcon, WatchedIcon, WatchlistIcon } from "@/components/ui/state-icon";
 import { Toggle } from "@/components/ui/toggle";
 import { useFocusState, type Dir } from "@/focus/bridge";
 import { useT } from "@/i18n";
-import { FocusGroup, useFocusItem } from "@/focus/react";
+import { FocusGroup, useFocusItem, type FocusItemOptions } from "@/focus/react";
 import {
   facetsOf,
   mainAction,
@@ -94,7 +94,22 @@ function markSaid(on: string, m: Marks, t: ReturnType<typeof useT>): string | un
 }
 
 /** The heart, the eye and (for a film or show) the ribbon, each showing its state. */
-function StateCues({ prefix, marks, onMark, onMenu }: { prefix: string; marks: Marks; onMark: (mark: Mark, on: boolean) => void; onMenu?: (el: HTMLElement) => void }) {
+/** RT or `i`, `w` and `l` on a cue act on its work, as on the work itself. */
+type WorkKeys = Pick<FocusItemOptions, "onDetails" | "onMark">;
+
+function StateCues({
+  prefix,
+  marks,
+  onMark,
+  onMenu,
+  keys,
+}: {
+  prefix: string;
+  marks: Marks;
+  onMark: (mark: Mark, on: boolean) => void;
+  onMenu?: (el: HTMLElement) => void;
+  keys?: WorkKeys;
+}) {
   const t = useT();
   return (
     <>
@@ -106,6 +121,7 @@ function StateCues({ prefix, marks, onMark, onMenu }: { prefix: string; marks: M
         pressed={marks.loved}
         onPressedChange={(p) => onMark("love", p)}
         onMenu={onMenu}
+        keys={keys}
       />
       <StateCue
         focusKey={`${prefix}:watched`}
@@ -115,6 +131,7 @@ function StateCues({ prefix, marks, onMark, onMenu }: { prefix: string; marks: M
         pressed={marks.watched}
         onPressedChange={(p) => onMark("watched", p)}
         onMenu={onMenu}
+        keys={keys}
       />
       {marks.listed !== null && (
         <StateCue
@@ -125,6 +142,7 @@ function StateCues({ prefix, marks, onMark, onMenu }: { prefix: string; marks: M
           pressed={marks.listed}
           onPressedChange={(p) => onMark("want", p)}
           onMenu={onMenu}
+          keys={keys}
         />
       )}
     </>
@@ -187,6 +205,8 @@ export function Cues({ id, prefix, item, drive, progress, play = true, details =
   const marks: Marks = { loved: f.loved, watched: container ? f.seen === "all" : f.watched, listed: f.listed, container };
   const on = useCueOn(prefix, "main");
   const menu = (el: HTMLElement) => openItemMenu(item, el);
+  // Details from a cue only where it leads somewhere new, as its pill.
+  const keys = workKeys(item, { details });
   const run = (id: Action["id"]) => void runAction({ id, label: "" }, item, ctx);
 
   const marked = markSaid(on, marks, t);
@@ -231,12 +251,13 @@ export function Cues({ id, prefix, item, drive, progress, play = true, details =
           disabled={main.disabled !== undefined}
           onRun={() => runSelected(main, item, ctx)}
           onMenu={menu}
+          keys={keys}
         />
       )}
       {details && main.id !== "details" && (
-        <PillCue focusKey={`${prefix}:details`} label={t("actions.details")} onRun={() => run("details")} onMenu={menu} />
+        <PillCue focusKey={`${prefix}:details`} label={t("actions.details")} onRun={() => run("details")} onMenu={menu} keys={keys} />
       )}
-      <StateCues prefix={prefix} marks={marks} onMark={(mark, p) => run(MARK_ACTIONS[mark][p ? 0 : 1])} onMenu={menu} />
+      <StateCues prefix={prefix} marks={marks} onMark={(mark, p) => run(MARK_ACTIONS[mark][p ? 0 : 1])} onMenu={menu} keys={keys} />
     </CueRow>
   );
 }
@@ -264,9 +285,11 @@ function PillCue({
   disabled = false,
   onRun,
   onMenu,
+  keys,
 }: {
   focusKey: string;
   label: string;
+  keys: WorkKeys;
   glyph?: boolean;
   /** The main action: label white even at rest. */
   strong?: boolean;
@@ -275,7 +298,7 @@ function PillCue({
   onRun: () => void;
   onMenu: (el: HTMLElement) => void;
 }) {
-  const { ref, props } = useFocusItem<HTMLButtonElement>({ key: focusKey, onSelect: onRun, onMenu, hint: label });
+  const { ref, props } = useFocusItem<HTMLButtonElement>({ key: focusKey, onSelect: onRun, onMenu, hint: label, ...keys });
   return (
     <button
       ref={ref}
@@ -298,9 +321,11 @@ function StateCue({
   pressed,
   onPressedChange,
   onMenu,
+  keys,
 }: {
   focusKey: string;
   label: string;
+  keys?: WorkKeys;
   icon: ReactNode;
   hint: string;
   pressed: boolean;
@@ -308,7 +333,7 @@ function StateCue({
   /** None in a work's room: a work with no row has no menu. */
   onMenu?: (el: HTMLElement) => void;
 }) {
-  const { ref, props } = useFocusItem<HTMLButtonElement>({ key: focusKey, onMenu, hint });
+  const { ref, props } = useFocusItem<HTMLButtonElement>({ key: focusKey, onMenu, hint, ...keys });
   // The toggle presses itself on Enter and click; the focus item's click would run nothing.
   const { onClick: _click, ...focus } = props;
   return (

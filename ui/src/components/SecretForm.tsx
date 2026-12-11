@@ -11,7 +11,7 @@ import { plain, setSecret, type SecretName } from "@/lib/api";
 import { keys } from "@/lib/queries";
 import { FocusButton } from "./FocusButton";
 import { TextField } from "./TextField";
-import { toast } from "./ui/toast";
+import { notify } from "@/lib/notices";
 
 export interface SecretFormProps {
   name: SecretName;
@@ -54,7 +54,7 @@ export function SecretForm({
       void client.invalidateQueries({ queryKey: keys.status });
       if (next !== null) onSaved?.();
     } catch (e) {
-      toast(plain(e));
+      notify.problem(plain(e));
     } finally {
       setBusy(false);
     }
@@ -67,10 +67,10 @@ export function SecretForm({
     try {
       // Through the clipboard plugin: WebView2's own clipboard asks with a prompt the pad cannot answer.
       const text = (await readText()).trim();
-      if (text === "") toast(t("secret.clipboardEmpty"));
+      if (text === "") notify(t("secret.clipboardEmpty"));
       else setValue(text);
     } catch {
-      toast(t("secret.clipboardFailed"));
+      notify.problem(t("secret.clipboardFailed"));
     }
   };
 
@@ -94,7 +94,7 @@ export function SecretForm({
         {saveLabel ?? t("common.save")}
       </FocusButton>
       {removable && isSet && (
-        <FocusButton focusKey={`${focusPrefix}:remove`} onSelect={() => void store(null)} disabled={busy} variant="plain">
+        <FocusButton focusKey={`${focusPrefix}:remove`} onSelect={() => void store(null)} disabled={busy} className="ml-auto">
           {t("common.remove")}
         </FocusButton>
       )}

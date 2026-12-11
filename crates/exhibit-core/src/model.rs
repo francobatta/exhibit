@@ -53,6 +53,19 @@ pub struct Source {
     pub path: PathBuf,
     pub volume_id: String,
     pub online: bool,
+    /// What the folder holds, as last scanned.
+    #[serde(default)]
+    pub holds: Holds,
+}
+
+/// Top-level works with a file in one source, each counted once however many of its files are
+/// there: identified films, shows and other videos, and works still waiting in needs review.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
+pub struct Holds {
+    pub films: u32,
+    pub shows: u32,
+    pub other: u32,
+    pub review: u32,
 }
 
 /// Fields added after files were first probed default when read from an older record.

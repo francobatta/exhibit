@@ -25,7 +25,6 @@
     "shows": "Series",
     "episodes": "Episodios",
     "other": "Otros",
-    "review": "Por revisar",
     "spotlight": "Destacadas",
     "allMovies": "Todas las películas"
   },
@@ -33,6 +32,30 @@
     "ask": "Pide algo",
     "search": "Buscar en la biblioteca",
     "settings": "$t(settings.title)"
+  },
+  "notices": {
+    "title": "Avisos",
+    "waiting_one": "Avisos, {{count, number}} pendiente",
+    "waiting_many": "Avisos, {{count, number}} pendientes",
+    "waiting_other": "Avisos, {{count, number}} pendientes",
+    "empty": "No hay nada pendiente.",
+    "emptyBody": "Cuando se desconecta una unidad, un archivo necesita revisión o algo falla, queda aquí hasta que se resuelve.",
+    "dismiss": "Descartar",
+    "noPlayer": "Todavía no se puede reproducir nada",
+    "noPlayerBody": "Exhibit reproduce con mpv, y no está en este PC. Descárgalo en $t(settings.title).",
+    "getPlayer": "Conseguir mpv",
+    "driveAway": "La unidad de {{path}} no está conectada",
+    "driveAwayBody": "Sus obras la esperan. Conecta la unidad o quita la carpeta en $t(settings.title).",
+    "seeFolders": "Abrir carpetas",
+    "serviceFailed": "{{service}} no se pudo sincronizar",
+    "openService": "Abrir {{service}}",
+    "review_one": "{{count, number}} archivo por revisar",
+    "review_many": "{{count, number}} archivos por revisar",
+    "review_other": "{{count, number}} archivos por revisar",
+    "reviewBody_one": "Exhibit no supo con certeza qué es. Elige una coincidencia o envíalo a Otros.",
+    "reviewBody_many": "Exhibit no supo con certeza qué son. Elige una coincidencia para cada uno o envíalo a Otros.",
+    "reviewBody_other": "Exhibit no supo con certeza qué son. Elige una coincidencia para cada uno o envíalo a Otros.",
+    "reviewThem": "Revisar"
   },
   "jobs": {
     "scanning": "Escaneando",
@@ -354,7 +377,6 @@
     "readFailed": "No se pudo leer la lista. Vuelve a intentarlo o reinicia Exhibit si sigue pasando.",
     "empty": "No hay nada por revisar.",
     "emptyBody": "Cuando Exhibit no sabe qué es un archivo, lo pregunta aquí.",
-    "goHome": "Ir a Inicio",
     "readAs": "Leído como {{title}}",
     "possibleMatches_one": "{{count, number}} posible coincidencia",
     "possibleMatches_many": "{{count, number}} posibles coincidencias",
@@ -458,7 +480,10 @@
     "signOut": "Cerrar sesión en {{service}}",
     "signOutBody": "Las puntuaciones de {{service}} se quitan, solo en Exhibit. Tu cuenta de {{service}} no cambia.",
     "signOutConfirm": "Cerrar sesión",
-    "lookupsLeft_many": "Quedan {{count, number}} consultas hoy."
+    "lookupsLeft_many": "Quedan {{count, number}} consultas hoy.",
+    "roleActivity": "Tu diario, tus calificaciones, tus reseñas y tu lista de pendientes de {{service}}.",
+    "connectedMark": "Conectado",
+    "bringHistoryClose": "Cerrar"
   },
   "activity": {
     "yourRating": "Tu puntuación",
@@ -490,6 +515,27 @@
     "notInLibraryCount_other": "{{count, number}} no están en tu biblioteca",
     "shelf": "Tu lista por ver"
   },
+  "folders": {
+    "films_one": "{{count, number}} película",
+    "films_other": "{{count, number}} películas",
+    "shows_one": "{{count, number}} serie",
+    "shows_other": "{{count, number}} series",
+    "other_one": "{{count, number}} $t(terms.video) más",
+    "other_other": "otros {{count, number}} $t(terms.videos)",
+    "review_one": "{{count, number}} esperando en Por revisar",
+    "review_other": "{{count, number}} esperando en Por revisar",
+    "empty": "Todavía no se encontró nada.",
+    "offline": "La unidad no está conectada.",
+    "scan": "Volver a escanear",
+    "remove": "Quitar de Exhibit",
+    "showAll": "Mostrar las {{count, number}} carpetas",
+    "showFewer": "Mostrar menos carpetas",
+    "scanAll": "Escanear todo",
+    "films_many": "{{count, number}} películas",
+    "shows_many": "{{count, number}} series",
+    "other_many": "otros {{count, number}} $t(terms.videos)",
+    "review_many": "{{count, number}} esperando en Por revisar"
+  },
   "firstRun": {
     "step": "Paso {{at}} de {{of}}",
     "welcome": "Te damos la bienvenida a Exhibit",
@@ -502,12 +548,13 @@
     "toolsBody_one": "Exhibit reproduce tus archivos con mpv y crea miniaturas con ffmpeg, dos programas gratuitos. Este no se encontró en este equipo. Exhibit puede descargar los dos por ti.",
     "toolsBody_many": "Exhibit reproduce tus archivos con mpv y crea miniaturas con ffmpeg, dos programas gratuitos. No se encontraron en este equipo. Exhibit puede descargar los dos por ti.",
     "toolsBody_other": "Exhibit reproduce tus archivos con mpv y crea miniaturas con ffmpeg, dos programas gratuitos. No se encontraron en este equipo. Exhibit puede descargar los dos por ti.",
-    "mpvNeeded": "No se puede reproducir nada hasta que mpv esté aquí.",
     "setToolPath": "Indicar la ruta de {{tool}}",
     "tmdbBody": "Con una clave de TMDB, Exhibit da nombre a tus películas y series y cuelga sus pósteres y fondos.",
     "saveKey": "Guardar la clave",
     "scoresTitle": "Lo que piensan la crítica y el público",
-    "scoresBody": "Inicia sesión en {{service}} para ver las puntuaciones de {{origins}} en tus películas y series."
+    "scoresBody": "Inicia sesión en {{service}} para ver las puntuaciones de {{origins}} en tus películas y series.",
+    "steps": "Preparar Exhibit",
+    "railScores": "Puntuaciones"
   },
   "errors": {
     "unknown": "Algo salió mal.",

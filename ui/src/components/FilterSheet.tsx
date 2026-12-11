@@ -9,6 +9,7 @@ import { Lamp } from "@/components/Lamp";
 import { RangeField } from "@/components/RangeField";
 import { Button } from "@/components/ui/button";
 import { DialogTitle } from "@/components/ui/dialog";
+import { sheetPanel, sheetVeil } from "@/components/ui/sheet";
 import { Toggle } from "@/components/ui/toggle";
 import { FocusGroup, FocusScope, useFocusItem } from "@/focus/react";
 import { useT } from "@/i18n";
@@ -36,19 +37,7 @@ import { number } from "@/lib/format";
 import { useFacets, useServices } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
-const sheet = cn(
-  "fixed inset-y-0 right-0 z-50 flex w-(--filter-sheet) max-w-full flex-col border-l border-line bg-wall-raised text-label outline-none",
-  "transition-[opacity,translate] duration-(--dur-screen) ease-out",
-  "data-starting-style:translate-x-12 data-starting-style:opacity-0",
-  "data-ending-style:translate-x-12 data-ending-style:opacity-0",
-  "motion-reduce:transition-opacity",
-);
-
-// Light enough that the wall rehanging behind the sheet stays in view.
-const veil = cn(
-  "fixed inset-0 z-40 bg-wall/45 transition-opacity duration-(--dur-screen)",
-  "data-starting-style:opacity-0 data-ending-style:opacity-0",
-);
+const sheet = cn(sheetPanel, "w-(--filter-sheet) bg-wall-raised");
 
 /** A choice that is on or off; with `excludes`, A turns it on, then to left out, then off. */
 function Chip({
@@ -196,7 +185,7 @@ export function FilterSheet({ open, kind, filters: f, onFilters, count, counting
       onBack={onClose}
       restoreKey="filters-seen:unwatched"
       className={sheet}
-      backdropClassName={veil}
+      backdropClassName={sheetVeil}
     >
       <header className="flex items-center gap-4 border-b border-line px-(--dialog-pad) py-6">
         <div className="mr-auto flex flex-col">

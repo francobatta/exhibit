@@ -23,6 +23,7 @@ use crate::identify::{self, IdentifyReport, IdentifyScope};
 use crate::insights::{self, Leads, PeopleOrder, PersonStat, Thread};
 use crate::lang;
 use crate::model::{Candidate, CastMember, Id, ItemKind, MatchSource, Source};
+use crate::notice::{self, Notice, Standing};
 use crate::player::{self, PlayOutcome};
 use crate::probe;
 use crate::query::{
@@ -824,6 +825,39 @@ impl Library {
             language: self.language()?,
             date_format: self.date_format()?,
         })
+    }
+
+    /// What wants the owner now, most pressing first (`notice`): no player, a drive away, a
+    /// service whose sync failed, files in needs review. Each says whether the owner has seen it.
+    pub fn notices(&self) -> Result<Vec<Notice>> {
+        let (sources, services, player) = self.standing()?;
+        notice::notices(
+            &self.conn,
+            &Standing {
+                sources: &sources,
+                services: &services,
+                player,
+            },
+        )
+    }
+
+    /// The owner has seen these notices as they stand, so they stay unlit until they grow or return.
+    pub fn mark_notices_seen(&self, ids: &[String]) -> Result<()> {
+        let (sources, services, player) = self.standing()?;
+        notice::mark_seen(
+            &self.conn,
+            &Standing {
+                sources: &sources,
+                services: &services,
+                player,
+            },
+            ids,
+        )
+    }
+
+    fn standing(&self) -> Result<(Vec<Source>, Vec<ServiceState>, bool)> {
+        let player = tools::tools(&self.conn, &self.env)?.mpv.is_some();
+        Ok((self.list_sources()?, self.service_states()?, player))
     }
 }
 

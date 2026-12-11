@@ -3,10 +3,10 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { activeKey, screens, select, settle } from "../../test/app";
 import { tauri } from "../../test/setup";
 import { useBackdrop } from "@/components/Backdrop";
-import { focusItem, installBridge } from "@/focus/bridge";
+import { focusItem, installBridge, useFocusState } from "@/focus/bridge";
 import type { LibraryStatus, ToolStatus } from "@/lib/api";
 import { useNav } from "@/nav/stack";
-import { keyError } from "./Settings";
+import { keyError } from "@/components/Services";
 import { awardsService, scoresService } from "../../test/fixtures";
 import { t } from "@/i18n";
 
@@ -68,11 +68,49 @@ async function focusAndSelect(key: string) {
   await settle();
 }
 
+test("a folder's tile names it, says what it holds, and opens what can be done to it", async () => {
+  tauri.handle("status", () =>
+    status({ sources: [{ id: 4, path: "D:\\Media\\Films", volume_id: "a", online: true, holds: { films: 12, shows: 1, other: 0, review: 2 } }] }),
+  );
+  tauri.handle("refresh", () => null);
+  await openRoom("library");
+  const tile = document.querySelector('[data-focus-key="folders:4"]')!;
+  expect(tile.textContent).toContain("Films");
+  expect(tile.textContent).toContain("D:\\Media");
+  expect(tile.textContent).toContain("12 films and 1 show");
+  expect(tile.textContent).toContain("2 waiting in Needs review");
+
+  await focusAndSelect("folders:4");
+  await settle(60);
+  const scan = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === "Scan it again")!;
+  await act(async () => scan.click());
+  await settle(120);
+  expect(calls("refresh")).toEqual([{ source: 4 }]);
+});
+
+test("many folders show the first six, and the rest behind one control", async () => {
+  const sources = Array.from({ length: 9 }, (_, i) => ({ id: i + 1, path: `E:\\Films ${i + 1}`, volume_id: "e", online: i !== 0 }));
+  tauri.handle("status", () => status({ sources }));
+  await openRoom("library");
+  const tiles = () => document.querySelectorAll('[data-focus-group="folders"] [data-focus-key^="folders:"][aria-haspopup]').length;
+  expect(tiles()).toBe(6);
+  expect(document.querySelector('[data-focus-key="folders:1"]')!.textContent).toContain("Drive is not connected.");
+  const more = document.querySelector('[data-focus-key="folders:more"]')!;
+  expect(more.textContent).toContain("Show all 9 folders");
+  await focusAndSelect("folders:more");
+  await settle(60);
+  expect(tiles()).toBe(9);
+});
+
 test("removing a folder asks first, and only Remove removes it", async () => {
   tauri.handle("remove_source", () => null);
   await openRoom("library");
 
-  await focusAndSelect("source:4:remove");
+  await focusAndSelect("folders:4");
+  await settle(60);
+  const remove = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((el) => el.textContent === "Remove from Exhibit")!;
+  await act(async () => remove.click());
+  await settle(120);
   const dialog = document.querySelector('[data-focus-scope="confirm"]')!;
   expect(dialog.textContent).toContain("Remove this folder from Exhibit?");
   expect(dialog.textContent).toContain("Your files are not touched.");
@@ -189,6 +227,32 @@ test("moving down the rail opens each room, and Settings opens again in the room
   await settle(120);
   expect(activeKey()).toBe("room:display");
   expect(document.querySelector('[data-focus-key="display:intro"]')).not.toBeNull();
+});
+
+test("with the mouse, a room's name lights as the pointer passes and opens on a click; a key then opens the lit one", async () => {
+  await openRoom("library");
+  const tab = (room: string) => document.querySelector<HTMLButtonElement>(`[data-focus-key="room:${room}"]`)!;
+
+  // The pointer's move has set the mode before it focuses the name it is over.
+  act(() => useFocusState.getState().setMode("pointer"));
+  await act(async () => tab("display").focus());
+  await settle();
+  expect(activeKey()).toBe("room:display");
+  expect(document.querySelector('[data-focus-key="folders:add"]')).not.toBeNull();
+  expect(document.querySelector('[data-focus-key="display:intro"]')).toBeNull();
+
+  await act(async () => tab("display").click());
+  await settle();
+  expect(document.querySelector('[data-focus-key="display:intro"]')).not.toBeNull();
+  expect(activeKey()).toBe("room:display");
+
+  await act(async () => tab("agents").focus());
+  await settle();
+  expect(document.querySelector('[data-focus-key="display:intro"]')).not.toBeNull();
+  act(() => useFocusState.getState().setMode("keys"));
+  await settle();
+  expect(document.querySelector('[data-focus-key="display:intro"]')).toBeNull();
+  expect(tab("agents").getAttribute("aria-selected")).toBe("true");
 });
 
 test("Settings stands on the bare wall, and Back gives the screen beneath its backdrop again", async () => {

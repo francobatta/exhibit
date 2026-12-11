@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from "react";
 import { ActionLine } from "@/components/ActionLine";
 import { useScreenBackdrop } from "@/components/Backdrop";
-import { openItemMenu, useMenuOpenOnKey } from "@/components/ItemMenu";
+import { openItemMenu, workKeys, useMenuOpenOnKey } from "@/components/ItemMenu";
 import { Lamp } from "@/components/Lamp";
 import { Placard } from "@/components/Placard";
 import { ErrorState, Loading } from "@/components/states";
@@ -133,6 +133,8 @@ function ShowWork({ show }: { show: ItemDetail }) {
     key: SHOW_KEY,
     onSelect: () => runSelected(action, show, ctx),
     onMenu: (el) => openItemMenu(show, el),
+    // This is the show's own screen.
+    ...workKeys(show, { details: false }),
   });
   // The show stays lit under its menu, as a work does.
   const menuOpen = useMenuOpenOnKey(SHOW_KEY);
@@ -183,6 +185,7 @@ function SeasonTab({ season, chosen, onChoose }: { season: ItemSummary; chosen: 
   const { ref, props, focused } = useFocusItem<HTMLButtonElement>({
     key: seasonKey(season.id),
     onMenu: (el) => openItemMenu(season, el),
+    ...workKeys(season),
   });
   return (
     <Toggle
@@ -283,6 +286,7 @@ function EpisodeRow({
     key: episodeKey(episode.id),
     onSelect: () => onOpen(episode),
     onMenu: (el) => openItemMenu(episode, el),
+    ...workKeys(episode),
   });
   // The work stays lit under its menu, as on the shelves.
   const menuOpen = useMenuOpenOnKey(episodeKey(episode.id));

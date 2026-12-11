@@ -4,13 +4,13 @@
 // "Send to Other" keeps it as plain media. Whatever is done, the entry leaves the list and focus
 // goes to the next entry (the previous one at the end), through the screen's focus fallback.
 
-import { useCallback, useRef, useState, type FocusEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FocusEvent } from "react";
 import { Lamp } from "@/components/Lamp";
 import { candidateCaption, candidateWork, openMatchPicker } from "@/components/MatchPicker";
 import { itemKey, Shelf } from "@/components/Shelf";
 import { Empty, ErrorState, Loading } from "@/components/states";
 import { Button } from "@/components/ui/button";
-import { useFocusState } from "@/focus/bridge";
+import { focusItem, useFocusState } from "@/focus/bridge";
 import { FocusGroup, FocusScope, useFocusItem } from "@/focus/react";
 import { useActionContext } from "@/lib/actions";
 import { plain, type Candidate, type Id, type ItemDetail, type Source } from "@/lib/api";
@@ -62,14 +62,13 @@ export function Review() {
   // A match applied or a file sent to Other leaves at once, before the library says so.
   const entries = query.data.filter((d) => d.item.match_state === "needsreview");
   if (entries.length === 0) {
-    // The section leaves the top bar with its last entry, so the way on is offered here, and its
-    // own scope puts focus on it when the last entry (and focus with it) has just gone.
+    // Its own scope puts focus on the way back when the last entry (and focus with it) has just gone.
     return (
       <FocusScope id="review-empty">
         <Empty
           title={t("review.empty")}
           body={t("review.emptyBody")}
-          action={{ label: t("review.goHome"), onAction: () => useNav.getState().replaceRoot({ screen: "home" }) }}
+          action={{ label: t("common.goBack"), onAction: () => useNav.getState().back() }}
         />
       </FocusScope>
     );
@@ -82,6 +81,12 @@ function Entries({ entries }: { entries: ItemDetail[] }) {
   const sources = useStatus().data?.sources ?? [];
   const [at, setAt] = useState<Place | null>(null);
   const list = useRef<HTMLDivElement>(null);
+
+  // Opened from Settings or a notice, it takes focus at its first entry; Back into it finds focus where it was left.
+  useEffect(() => {
+    if (useNav.getState().focusKey === null) focusItem(landing(entries, null) ?? "");
+    // Only as it opens.
+  }, []);
 
   const onFocusKey = (key: string) => {
     useNav.getState().setFocusKey(key);

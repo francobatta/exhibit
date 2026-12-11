@@ -1,11 +1,11 @@
 // The bar over every screen: the mark (Back, on a screen stacked over another), the top-level
-// sections, the ask field, settings, and a quiet line saying what the library is doing.
+// sections, the ask field, the notices, settings, and a quiet line saying what the library is doing.
 
 import { isTypeaheadKey } from "@ui-sdk/core";
 import { motion } from "motion/react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { liveGroups, type Dir } from "@/focus/bridge";
-import { FocusGroup, useFocusItem } from "@/focus/react";
+import { FocusGroup, useFocusItem, useInputMode } from "@/focus/react";
 import { t, useT } from "@/i18n";
 import type { JobStatus, RefreshPhase } from "@/lib/api";
 import { plain } from "@/lib/api";
@@ -16,7 +16,10 @@ import { openSettings } from "@/nav/Screens";
 import { openAsk, samePlace, useNav, type Route } from "@/nav/stack";
 import { BackButton } from "./BackButton";
 import { Lamp } from "./Lamp";
+import { openNotices, useNotices } from "./Notices";
+import { Glyph } from "./Hints";
 import { Button } from "./ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "./ui/tooltip";
 import { viewsOf } from "@/nav/sections";
 
 /**
@@ -29,12 +32,6 @@ const SECTIONS = [
   { id: "shows", label: "sections.shows", route: { screen: "wall", kind: "show" } },
   { id: "other", label: "sections.other", route: { screen: "wall", kind: "other" } },
 ] as const satisfies Array<{ id: string; label: string; route: Route }>;
-
-const REVIEW = { id: "review", label: "sections.review", route: { screen: "review" } } as const satisfies {
-  id: string;
-  label: string;
-  route: Route;
-};
 
 const PHASE = {
   scanning: "jobs.scanning",
@@ -71,23 +68,51 @@ function SettingsIcon() {
   );
 }
 
+/**
+ * The notices as a wall label: blank with nothing waiting, else how many are, and a lit lamp at its
+ * corner while any is new. It keeps its size whatever it says, so the bar never moves.
+ */
+function NoticesIcon({ count, fresh }: { count: number; fresh: boolean }) {
+  return (
+    <span aria-hidden className="relative size-(--bar-icon)">
+      <svg viewBox="0 0 24 24" className="size-full" fill="none">
+        <rect x="3.5" y="5.5" width="17" height="13" rx="1.5" stroke="currentColor" strokeWidth="1.6" />
+        {count === 0 && <path d="M7.5 10.5h9M7.5 13.5h5.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />}
+        {count > 0 && (
+          <text x="12" y="12.5" fontSize="9.5" textAnchor="middle" dominantBaseline="central" fill="currentColor" className="font-display font-title tabular-nums">
+            {count > 9 ? "9+" : count}
+          </text>
+        )}
+      </svg>
+      <span
+        className={cn(
+          "absolute top-[12%] right-[2%] size-(--notice-mark) rounded-full bg-lamp shadow-(--notice-glow) transition-opacity duration-(--dur-screen)",
+          !fresh && "opacity-0",
+        )}
+      />
+    </span>
+  );
+}
+
 function BarButton({
   focusKey,
   onSelect,
   className,
   children,
+  tip,
   ...rest
 }: {
   focusKey: string;
   onSelect: () => void;
   className?: string;
   children: ReactNode;
-  "aria-label"?: string;
+  /** An icon control's name, shown under it on focus or hover; it names the control too. */
+  tip?: string;
   "aria-current"?: "page";
   size?: "md" | "icon";
 }) {
   const { ref, props, focused } = useFocusItem<HTMLButtonElement>({ key: focusKey, onSelect });
-  return (
+  const button = (
     <Button
       ref={ref}
       {...props}
@@ -98,13 +123,34 @@ function BarButton({
       {focused && <Lamp />}
     </Button>
   );
+  if (tip === undefined) return button;
+  return (
+    <Tooltip type="label">
+      <TooltipTrigger render={button} />
+      <TooltipContent side="bottom">{tip}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+function SearchIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden className="size-(--bar-field-glyph) shrink-0" fill="none">
+      <circle cx="10.5" cy="10.5" r="6" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M15 15l5 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
 }
 
 /** A real key typing a letter or digit (`/`, `[` and `]` stay shortcuts; the pad's keys are synthetic and stay its buttons). */
 const startsSearch = (e: globalThis.KeyboardEvent) => e.isTrusted && isTypeaheadKey(e) && /^[\p{L}\p{N}]$/u.test(e.key);
 
-/** Looks like a field and opens Ask, as Y, `/` and Ctrl+K do; a letter typed on it starts the search. */
+/**
+ * Looks like a field and opens Ask, as Y, `/` and Ctrl+K do; a letter typed on it starts the search.
+ * The bar's widest thing, so it reads from the couch as the way in: the glass, a magnifier, its
+ * words, and at its end the button that opens it from anywhere on the device in hand.
+ */
 function AskField({ label }: { label: string }) {
+  const mode = useInputMode();
   const { ref, props, focused } = useFocusItem<HTMLButtonElement>({ key: "ask", onSelect: () => openAsk(), hint: t("hints.search") });
   const onKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (startsSearch(e.nativeEvent)) {
@@ -115,21 +161,26 @@ function AskField({ label }: { label: string }) {
     props.onKeyDown(e);
   };
   return (
-    <button
+    <Button
       ref={ref}
       {...props}
       onKeyDown={onKeyDown}
-      type="button"
       aria-haspopup="dialog"
       className={cn(
-        "flex h-(--bar-control) w-(--bar-field) items-center rounded-control border border-line bg-wall/40 px-5 outline-none",
-        "font-display text-(length:--size-bar-field) text-label-faint transition-[border-color,background-color]",
-        "hover:border-label-faint",
-        focused && "border-lamp/60 bg-wall/70 text-label-dim",
+        "h-(--bar-field-height) w-(--bar-field) min-w-(--bar-field-least) shrink justify-start gap-4 px-(--bar-field-pad)",
+        "border border-label-faint/45 bg-(--bar-field-fill) text-(length:--size-bar-field) font-normal text-label-dim",
+        "transition-[border-color,background-color,color] hover:border-label-dim hover:text-label",
+        focused && "border-lamp bg-(--cue-lit) text-label hover:border-lamp",
       )}
     >
-      {label}
-    </button>
+      <SearchIcon />
+      <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+      {mode !== "pointer" && (
+        <span aria-hidden className="flex shrink-0 items-center gap-1 opacity-80">
+          <Glyph action="ask" mode={mode} />
+        </span>
+      )}
+    </Button>
   );
 }
 
@@ -152,9 +203,8 @@ export function TopBar() {
   const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: seconds("--dur-screen"), ease: easeOut() } };
   const { data: status } = useStatus();
   const job = jobLine(useJobStatus());
-  const review = status?.needs_review ?? 0;
-  const sections: Array<{ id: string; label: (typeof SECTIONS)[number]["label"] | typeof REVIEW.label; route: Route }> =
-    review > 0 ? [...SECTIONS, REVIEW] : [...SECTIONS];
+  const { notices } = useNotices();
+  const fresh = notices.some((n) => !n.seen);
 
   return (
     <header className="fixed inset-x-0 top-0 z-30 h-(--bar-height) px-edge">
@@ -177,7 +227,7 @@ export function TopBar() {
         </div>
 
         <nav aria-label={t("sections.label")} className="-ml-4 flex items-center gap-1">
-          {sections.map(({ id, label, route }) => {
+          {SECTIONS.map(({ id, label, route }) => {
             const here = samePlace(root, route) || (viewsOf(route)?.some((v) => samePlace(root, v.route)) ?? false);
             return (
               <BarButton
@@ -189,29 +239,32 @@ export function TopBar() {
                 onSelect={() => (here ? toRoot() : replaceRoot(route))}
               >
                 {t(label)}
-                {route.screen === "review" && (
-                  <span className="text-label-faint tabular-nums">{review}</span>
-                )}
               </BarButton>
             );
           })}
         </nav>
 
-        <div className="ml-auto flex items-center gap-(--bar-gap)">
+        <div className="ml-auto flex min-w-0 items-center gap-(--bar-gap)">
           {job !== null && (
-            <p
-              role="status"
-              className="max-w-[24rem] truncate font-display text-caption text-label-faint"
-            >
+            <p role="status" className="max-w-(--bar-job) min-w-0 truncate font-display text-caption text-label-faint">
               {job}
             </p>
           )}
           <AskField label={status?.agent_key ? t("topBar.ask") : t("topBar.search")} />
           <BarButton
+            focusKey="notices"
+            size="icon"
+            className={cn("size-(--bar-control)", notices.length > 0 && "text-label")}
+            tip={notices.length > 0 ? t("notices.waiting", { count: notices.length }) : t("notices.title")}
+            onSelect={openNotices}
+          >
+            <NoticesIcon count={notices.length} fresh={fresh} />
+          </BarButton>
+          <BarButton
             focusKey="settings"
             size="icon"
             className="size-(--bar-control)"
-            aria-label={t("topBar.settings")}
+            tip={t("topBar.settings")}
             onSelect={openSettings}
           >
             <SettingsIcon />

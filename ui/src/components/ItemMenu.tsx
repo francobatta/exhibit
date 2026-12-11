@@ -1,14 +1,38 @@
 // The item menu: `itemActions` for one work, as UI SDK menu parts inside a modal FocusScope, set
 // beside the work it was opened from. Opened by X, `m` or right-click on any work (shelves and
-// walls call `openItemMenu`); Back (B, Escape) closes it and focus returns to the work. The chosen
-// action runs once the menu has closed, so a dialog it opens returns focus to the work too.
+// walls call `openItemMenu`); Back (B, Escape) closes it and focus returns to the work. It opens on
+// the marks, watched first, so X then A marks a work; then everything else but what A already does
+// on the work, Details first. The chosen action runs once the menu has closed, so a dialog it opens
+// returns focus to the work too. `workKeys` gives a work the same Details and marks from anywhere:
+// RT or `i`, `w`, `l`.
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { create } from "zustand";
-import { LovedIcon, WatchedIcon } from "@/components/ui/state-icon";
-import { Menu, MenuContent, MenuGroup, MenuItem, MenuLabel, MenuSeparator, createMenuController } from "@/components/ui/menu";
-import { FocusScope } from "@/focus/react";
-import { itemActions, facetsOf, reasonOf, runAction, useActionContext, type Action, type ActionItem } from "@/lib/actions";
+import { Glyph, type HintAction } from "@/components/Hints";
+import { LovedIcon, WatchedIcon, WatchlistIcon } from "@/components/ui/state-icon";
+import {
+  Menu,
+  MenuCheckboxItem,
+  MenuContent,
+  MenuGroup,
+  MenuItem,
+  MenuLabel,
+  MenuSeparator,
+  createMenuController,
+} from "@/components/ui/menu";
+import type { WorkMark } from "@/focus/bridge";
+import { FocusScope, useInputMode, type FocusItemOptions } from "@/focus/react";
+import {
+  facetsOf,
+  itemActions,
+  mainAction,
+  reasonOf,
+  runAction,
+  runSelected,
+  useActionContext,
+  type Action,
+  type ActionItem,
+} from "@/lib/actions";
 import { useQueryClient } from "@tanstack/react-query";
 import * as api from "@/lib/api";
 import { remPx, rems } from "@/lib/motion";
@@ -36,23 +60,6 @@ interface ItemMenuState {
 export const useItemMenu = create<ItemMenuState>()(() => ({ item: null, anchor: null, extra: [], open: false }));
 
 /** Opens the item menu for `item`, beside `anchor` (default: what has focus), with the screen's `extra` choices. */
-/** A label, with the state it changes at its end as it stands now: the heart, the eye. */
-function StateLabel({ action }: { action: Action }) {
-  const icon = {
-    love: <LovedIcon className="size-[1.1em]" />,
-    unlove: <LovedIcon on className="size-[1.1em]" />,
-    watched: <WatchedIcon className="size-[1.1em]" />,
-    unwatched: <WatchedIcon on className="size-[1.1em]" />,
-  }[action.id as string];
-  if (icon === undefined) return action.label;
-  return (
-    <span className="flex items-center justify-between gap-4">
-      {action.label}
-      {icon}
-    </span>
-  );
-}
-
 export function openItemMenu(item: ActionItem, anchor?: HTMLElement | null, extra: MenuExtra[] = []): void {
   if (useItemMenu.getState().open) return;
   const at = anchor ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -60,6 +67,64 @@ export function openItemMenu(item: ActionItem, anchor?: HTMLElement | null, extr
 }
 
 const EXTRA = "extra:";
+
+type MarkRow = "watched" | "loved" | "watchlist";
+
+/** Each mark's row: the action that puts it on, and the one that takes it off. */
+const MARK_ROWS: [row: MarkRow, on: Action["id"], off: Action["id"]][] = [
+  ["watched", "watched", "unwatched"],
+  ["loved", "love", "unlove"],
+  ["watchlist", "want", "unwant"],
+];
+const MARK_IDS = new Set<string>(MARK_ROWS.flatMap(([, on, off]) => [on, off]));
+const MARK_LABELS = { watched: "cues.watched", loved: "cues.loved", watchlist: "cues.watchlist" } as const;
+const MARK_ICONS: Record<MarkRow, ReactNode> = {
+  watched: <WatchedIcon className="size-full" />,
+  loved: <LovedIcon className="size-full" />,
+  watchlist: <WatchlistIcon className="size-full" />,
+};
+
+/**
+ * The marks a work's actions can turn over, each as it stands. A show partly seen offers both
+ * Mark all as watched and Mark all as not watched: its row is unchecked and marks it all.
+ */
+function marksOf(actions: Action[]): { mark: MarkRow; run: Action; checked: boolean }[] {
+  return MARK_ROWS.flatMap(([mark, on, off]) => {
+    const put = actions.find((a) => a.id === on);
+    const run = put ?? actions.find((a) => a.id === off);
+    return run === undefined ? [] : [{ mark, run, checked: put === undefined }];
+  });
+}
+
+/** The button or key that runs a row from anywhere, for the device in hand; nothing for the mouse. */
+function MenuKey({ action }: { action: HintAction }) {
+  const mode = useInputMode();
+  if (mode === "pointer") return null;
+  return (
+    <span aria-hidden className="flex shrink-0 items-center">
+      <Glyph action={action} mode={mode} />
+    </span>
+  );
+}
+
+/** Runs an action on a work through the mounted host's context, as the menu would. */
+let hostRun: ((action: Action, item: ActionItem) => void) | null = null;
+
+/**
+ * A work's Details (RT, `i`) and its watched and loved marks (`w`, `l`) for its focus item: the
+ * same actions the menu holds. `details: false` where the work's own screen is already open.
+ */
+export function workKeys(item: ActionItem, { details = true }: { details?: boolean } = {}): Pick<FocusItemOptions, "onDetails" | "onMark"> {
+  const actions = itemActions(item);
+  const open = details ? actions.find((a) => a.id === "details") : undefined;
+  return {
+    onDetails: open && (() => hostRun?.(open, item)),
+    onMark: (mark: WorkMark) => {
+      const row = marksOf(actions).find((m) => m.mark === mark);
+      if (row !== undefined) hostRun?.(row.run, item);
+    },
+  };
+}
 
 /** Whether the menu is open from this element: its work stays lit under the menu. */
 export function useMenuOpenOn(el: { current: HTMLElement | null }): boolean {
@@ -110,18 +175,21 @@ export function ItemMenu({ item, actions, extra = [], anchor, open, onClose, onC
 
   const t = useT();
   const title = facetsOf(item).title;
+  const marks = marksOf(actions);
+  const rest = actions.filter((a) => !MARK_IDS.has(a.id));
+  // A checkbox's toggle may also arrive as an action; either way one choice is kept.
+  const choose = (value: string) => {
+    const { actions, extra, onChoose } = latest.current;
+    const choice = value.startsWith(EXTRA) ? extra.find((x) => EXTRA + x.id === value) : actions.find((x) => x.id === value);
+    if (choice !== undefined) onChoose(choice);
+  };
   return (
     <FocusScope id="item-menu" modal open={dialogOpen} label={t("actions.menu", { title })} onBack={() => menu.close()} onClosed={onClosed} className="fixed inset-0 bg-transparent outline-none">
       <Menu
         controller={menu}
         loop={false}
-        onAction={(value) => {
-          const { actions, extra, onChoose } = latest.current;
-          const choice = value.startsWith(EXTRA)
-            ? extra.find((x) => EXTRA + x.id === value)
-            : actions.find((x) => x.id === value);
-          if (choice !== undefined) onChoose(choice);
-        }}
+        onAction={choose}
+        onCheckedChange={(_checked, details) => choose(details.value)}
       >
         <MenuContent
           side="right"
@@ -132,12 +200,35 @@ export function ItemMenu({ item, actions, extra = [], anchor, open, onClose, onC
         >
           <MenuGroup>
             <MenuLabel>{title}</MenuLabel>
-            {actions.map((x) => (
-              <MenuItem key={x.id} value={x.id} disabled={x.disabled !== undefined} hint={x.disabled}>
-                <StateLabel action={x} />
-              </MenuItem>
+            {marks.map((m) => (
+              <MenuCheckboxItem
+                key={m.mark}
+                value={m.run.id}
+                checked={m.checked}
+                closeOnSelect
+                icon={MARK_ICONS[m.mark]}
+                trail={m.mark === "watchlist" ? undefined : <MenuKey action={m.mark} />}
+              >
+                {t(MARK_LABELS[m.mark])}
+              </MenuCheckboxItem>
             ))}
           </MenuGroup>
+          {marks.length > 0 && rest.length > 0 && <MenuSeparator />}
+          {rest.length > 0 && (
+            <MenuGroup>
+              {rest.map((x) => (
+                <MenuItem
+                  key={x.id}
+                  value={x.id}
+                  disabled={x.disabled !== undefined}
+                  hint={x.disabled}
+                  trail={x.id === "details" ? <MenuKey action="details" /> : undefined}
+                >
+                  {x.label}
+                </MenuItem>
+              ))}
+            </MenuGroup>
+          )}
           {extra.length > 0 && <MenuSeparator />}
           {extra.map((x) => (
             <MenuItem key={x.id} value={EXTRA + x.id}>
@@ -154,6 +245,12 @@ export function ItemMenu({ item, actions, extra = [], anchor, open, onClose, onC
 export function ItemMenuHost() {
   const { item, anchor, extra, open } = useItemMenu();
   const ctx = useActionContext();
+  useLayoutEffect(() => {
+    hostRun = (action, work) => runSelected(action, work, ctx);
+    return () => {
+      hostRun = null;
+    };
+  }, [ctx]);
   const client = useQueryClient();
   const chosen = useRef<Action | MenuExtra | null>(null);
   // The full record says more ("Resume from 1:04:12", "Play S2 E4"). It is a local read, so the
@@ -188,8 +285,10 @@ export function ItemMenuHost() {
   if (item === null || subject === null) return null;
   const id = facetsOf(subject).id;
   const onItsScreen = (here.screen === "show" || here.screen === "details") && here.id === id;
+  // What A does on the work is not repeated here.
+  const main = mainAction(subject).id;
   const actions = itemActions(subject)
-    .filter((a) => !(a.id === "details" && onItsScreen))
+    .filter((a) => a.id !== main && !(a.id === "details" && onItsScreen))
     .map((a) => ({ ...a, disabled: reasonOf(a, drive) }));
   return (
     <ItemMenu

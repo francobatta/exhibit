@@ -6,7 +6,7 @@ import { useMemo } from "react";
 import { t } from "@/i18n";
 import { confirm, type ConfirmRequest } from "@/components/Dialog";
 import { openMatchPicker } from "@/components/MatchPicker";
-import { toast } from "@/components/ui/toast";
+import { notify } from "@/lib/notices";
 import { leaveAsk, useNav } from "@/nav/stack";
 import { plain, type Id, type ItemDetail, type ItemSummary, type ServiceView, type WorkRef } from "./api";
 import { clock, episodeLabel, titleOf } from "./format";
@@ -270,11 +270,11 @@ export function useActionContext(): ActionContext {
       },
       fix: (item) => openMatchPicker(facetsOf(item).id),
       confirm,
-      fail: (message) => toast(message),
+      fail: (message) => notify.problem(message),
       failOffline: (id) => {
         void driveOf(id).then(
-          (drive) => toast(offlineReason(drive)),
-          () => toast(offlineReason(undefined)),
+          (drive) => notify(offlineReason(drive)),
+          () => notify(offlineReason(undefined)),
         );
       },
     }),

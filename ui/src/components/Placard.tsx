@@ -401,7 +401,7 @@ export function Placard({ item, detail, absent, size, more = [], full = false, h
                   className={cn("flex items-center gap-2", (i > 0 || mine) && "ml-(--mark-gap)")}
                 >
                   <OriginMark origin={origin} size={size} />
-                  <ScoreValue score={score} origin={origin} className="text-[0.8em]" />
+                  <ScoreValue score={score} origin={origin} className="text-[0.85em]" />
                 </span>
               ))}
             </p>

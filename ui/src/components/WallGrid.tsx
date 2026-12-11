@@ -31,7 +31,7 @@ import { markEdge, registerGroup, registerItem, useFocusState, type Box, type Di
 import type { Id, ItemSummary } from "@/lib/api";
 import { remPx, rems, revealRow, stopGlide } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { openItemMenu, useMenuOpenOn } from "./ItemMenu";
+import { openItemMenu, workKeys, useMenuOpenOn } from "./ItemMenu";
 import { ASPECT, Work, workLabel, type WorkShape } from "./Work";
 
 export const cellOf = (index: number, columns: number): GridCell => ({
@@ -200,6 +200,7 @@ const WallCell = memo(function WallCell({ item, index, selected }: CellProps) {
           key: `item:${item.id}`,
           onSelect: () => latest.current.open(item),
           onMenu: () => latest.current.menu(item, node.current),
+          ...workKeys(item),
           onBack: latest.current.back(),
           hint: latest.current.hint(item),
         })),

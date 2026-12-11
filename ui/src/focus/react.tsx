@@ -47,6 +47,7 @@ import {
   type Dir,
   type InputMode,
   type ScopeEntry,
+  type WorkMark,
 } from "./bridge";
 import { startGamepad } from "./input/gamepad";
 import { fieldKeeps, startKeys } from "./input/keys";
@@ -270,6 +271,10 @@ export interface FocusItemOptions {
   onMenu?: (el: HTMLElement) => void;
   /** Escape or Backspace (B) while this item has focus, before the scope's and the stack's. */
   onBack?: () => void;
+  /** RT or `i`: the work's Details. */
+  onDetails?: () => void;
+  /** `w` and `l`: the work's watched and loved marks, turned over. */
+  onMark?: (mark: WorkMark) => void;
   /** Can be focused but not selected. */
   disabled?: boolean;
   /** What A does, for the hints ("Type"); default "Select". */
@@ -338,6 +343,8 @@ export function useFocusItem<T extends HTMLElement = HTMLElement>(options: Focus
             onSelect: o.onSelect,
             onMenu: menu && (() => menu(el)),
             onBack: o.onBack,
+            onDetails: o.onDetails,
+            onMark: o.onMark,
             disabled: o.disabled,
             hint: o.hint,
             adjust: o.adjust,
@@ -587,7 +594,14 @@ export function FocusScope({
         modal
         dismissible={false}
         onOpenChangeComplete={(next) => {
-          if (!next) latest.current.onClosed?.();
+          if (next) return;
+          // UI SDK runs this before it returns focus, and since beta.25 a dialog opened from here
+          // (a confirm) no longer falls back to the opener: return focus first.
+          // https://github.com/vercel-labs/ui/issues/2185
+          const a = document.activeElement;
+          const content = node?.closest('[role="dialog"]') ?? node;
+          if (a === null || a === document.body || content?.contains(a)) back.current()?.focus({ preventScroll: true });
+          latest.current.onClosed?.();
         }}
         onDismissAttempt={(details) => {
           // The Dialog takes Escape on its content and marks it handled, so the bridge's
