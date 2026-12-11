@@ -230,7 +230,9 @@ per language with English as the base. Errors travel as codes with parameters an
 the window. The CLI stays English; mpv keeps its own language settings. No flash of English.
 
 **Scaling and speed.** Sized in `rem` against the window, so one layout serves a 4K TV at three
-metres and a monitor; the Wall shows more columns rather than offering a density setting. Several
+metres and a monitor; the Wall shows more columns rather than offering a density setting. When in
+doubt a size goes up: the smallest words are 1.125rem (18px at 1080p), running text 1.25rem, and the
+bar's mark, sections and Back read at 1.75rem or more (owner, 2026-12). Several
 thousand items scroll without dropped frames; artwork loads at its shown size. Every screen has
 designed empty, loading, offline and error states.
 

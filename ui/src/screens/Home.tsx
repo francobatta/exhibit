@@ -111,11 +111,11 @@ function Label({ name, why, shown }: { name: string; why: string; shown: boolean
     const el = ref.current;
     if (el === null) return;
     // Where it stands in the layout, untouched by a screen's entering transform; it must clear
-    // the bar's controls, which stand in the middle of the bar.
+    // the bar's tallest control, the search field, which stands in the middle of the bar.
     const check = () => {
       let top = 0;
       for (let e: HTMLElement | null = el; e !== null; e = e.offsetParent as HTMLElement | null) top += e.offsetTop;
-      const clear = (rems("--bar-height") + rems("--bar-control")) / 2 + rems("--home-greeting-clear");
+      const clear = (rems("--bar-height") + rems("--bar-field-height")) / 2 + rems("--home-greeting-clear");
       setFits(top >= clear * remPx());
     };
     check();

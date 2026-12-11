@@ -45,15 +45,15 @@
   /* Type. */
   --type-display: "Archivo Variable", "Archivo", system-ui, sans-serif;
   --type-reading: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
-  --size-caption: 1rem;
-  --size-body: 1.125rem;
-  --size-lead: 1.4rem;
-  --size-heading: 1.6rem;
-  --size-title: 2.4rem;
+  --size-caption: 1.125rem;
+  --size-body: 1.25rem;
+  --size-lead: 1.5rem;
+  --size-heading: 1.75rem;
+  --size-title: 2.75rem;
   --size-display: 4rem;
   --size-hero: 8rem;
   /* The hero's description, read from across the room. */
-  --size-reading-hero: 1.4rem;
+  --size-reading-hero: 1.5rem;
   --weight-text: 450;
   --weight-ui: 600;
   --weight-title: 680;
@@ -70,15 +70,15 @@
      and each mark. The facts line always stands as high as a tall mark, so marks never move it. */
   --mark-hero: 1.5rem;
   --mark-hero-tall: 2.1rem;
-  --mark-panel: 1.2rem;
-  --mark-panel-tall: 1.7rem;
+  --mark-panel: 1.35rem;
+  --mark-panel-tall: 1.85rem;
   /* A service mark set in a line of text stands as tall as the text's capitals. */
   --mark-line: 0.72rem;
   --mark-gap: 1.25rem;
   /* The owner's rating as stars on a placard's verdicts line, as tall as a format's mark beside
      it: on the hero (Home, Details) and on the wall's panel. */
   --verdict-star: 1.5rem;
-  --verdict-star-panel: 1.2rem;
+  --verdict-star-panel: 1.35rem;
   /* The hero's verdicts, set as figures: a score's value, the owner's stars, the mark naming each
      beneath it and the space above that mark, the space between figures, and the row's height, held
      on Home so a work without verdicts moves nothing. */
@@ -102,14 +102,14 @@
   --space-edge: 4.5rem;
   /* The column at the window's right edge that the search field and settings, a section's views and
      the wall's panel share, so all three start on one line. */
-  --rail: 27rem;
+  --rail: 30rem;
   /* The top bar, read from across the room: its height, the size of its sections and the mark, a
      control's height (a section, the notices, settings) and its icon, and the gap between them.
      Pages start --space-bar down: the bar, and under a section's views their row. */
   --bar-height: 7.5rem;
   --space-bar: var(--bar-height);
-  --size-bar: 1.5rem;
-  --size-bar-mark: 1.75rem;
+  --size-bar: 1.75rem;
+  --size-bar-mark: 2.125rem;
   --bar-control: 4rem;
   --bar-icon: 2.75rem;
   --bar-gap: 1.25rem;
@@ -129,7 +129,7 @@
   /* The row naming a section's views (Movies: Spotlight, All movies) under the bar: its height, the
      size of its names and the space between them. */
   --views-row: 3.5rem;
-  --size-views: 1.375rem;
+  --size-views: 1.5rem;
   --views-gap: 2.5rem;
   /* The row's outline: the room inside it, its weight, and the glint that runs once round it as the
      section opens (its light, one lap, and how long after the section opens it starts). */
@@ -141,10 +141,10 @@
   --delay-views-glint: 350ms;
   /* The bar's first slot: the mark, or Back on a screen stacked over another. Back may run into
      the gap after it, never into the sections. */
-  --bar-lead: 6.5rem;
+  --bar-lead: 8rem;
   /* Control hints: a button's glyph (a key cap grows with its name), the space between hints, and
      the dark pill they stand on, so they read over artwork; its padding keeps the text on the edge. */
-  --hint-glyph: 1.75rem;
+  --hint-glyph: 2rem;
   --hint-gap: 1.75rem;
   --hint-pad: 1rem;
   --hint-scrim: color-mix(in oklch, var(--wall) 78%, transparent);
@@ -212,11 +212,11 @@
   /* The wall: the details panel's share of the window beside the grid, a portrait's width in its
      cast, and the room under the cast for the hint line. */
   --wall-panel: calc(var(--rail) + var(--space-edge));
-  --wall-portrait: 7rem;
+  --wall-portrait: 7.75rem;
   --wall-panel-foot: 5.5rem;
   /* The row of controls above a wall: its height, and the size of its words (sort, filters, the count). */
   --wall-controls: 4.5rem;
-  --size-wall-controls: 1.375rem;
+  --size-wall-controls: 1.5rem;
   /* Details, in two movements: the work, then its cast and record. How much of the second shows
      below the first, the space under the first's actions, between the second's parts, a portrait's
      width and the gap between portraits, and the column naming each line of the record. */
@@ -259,7 +259,7 @@
   /* A control's size: a button's and a field's height, side padding and type, a quiet line of
      fact's type, and a switch's track, thumb and travel. Settings sets the large ones, to be read
      and pressed from the sofa. */
-  --control-height: 2.75rem;
+  --control-height: 3rem;
   --control-pad: 1rem;
   --control-text: var(--size-body);
   --fact-text: var(--size-body);
@@ -288,15 +288,15 @@
   --dialog-browser: 52rem;
   /* A placard's action: the pill that runs it (height, side padding, its play glyph), and the
      rule beside it that shows how far a started work has got. */
-  --cue-height: 2.75rem;
-  --cue-pad: 1.375rem;
+  --cue-height: 3rem;
+  --cue-pad: 1.5rem;
   --cue-glyph: 0.7rem;
   --cue-rule: 9rem;
   --cue-rule-weight: 0.1875rem;
   --cue-rule-track: color-mix(in oklch, var(--label-faint) 55%, transparent);
   --cue-lit: color-mix(in oklch, var(--lamp) 12%, transparent);
   /* A state icon (the heart, the eye) inside a cue, and the weight of every icon's line. */
-  --cue-icon: 1.375rem;
+  --cue-icon: 1.5rem;
   --icon-stroke: 1.75;
   --round-work: 0.125rem;
   --round-control: 0.375rem;

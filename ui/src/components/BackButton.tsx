@@ -34,7 +34,7 @@ export function BackButton({ focusKey, onBack, className }: BackButtonProps) {
     <Button
       ref={ref}
       {...props}
-      className={cn("group relative focus-visible:bg-transparent focus:text-label", className)}
+      className={cn("group relative h-(--bar-control) text-(length:--size-bar) focus-visible:bg-transparent focus:text-label", className)}
     >
       <Arrow />
       {t("hints.back")}
