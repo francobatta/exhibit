@@ -1,5 +1,5 @@
 import { act, cleanup } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { activeKey, screens, select, settle } from "../../test/app";
 import { detail } from "../../test/fixtures";
 import { tauri } from "../../test/setup";
@@ -81,7 +81,7 @@ test("after Send to Other the entry leaves and focus is on the next entry", asyn
   expect(activeKey()).toBe("review-13:item:0");
 });
 
-test("when the last entry leaves, Go to Home has focus and goes there", async () => {
+test("when the last entry leaves, Go back has focus and returns to Settings", async () => {
   tauri.handle("move_to_other", () => null);
   tauri.handle("needs_review", () => [entry(12, "Crash")]);
   screens({ screen: "review" });
@@ -92,7 +92,11 @@ test("when the last entry leaves, Go to Home has focus and goes there", async ()
   await select();
   await settle(120);
   expect(document.body.textContent).toContain("Nothing needs review.");
-  expect(document.activeElement?.textContent).toBe("Go to Home");
+  expect(document.activeElement?.textContent).toBe("Go back");
+  const real = useNav.getState().back;
+  const back = mock(() => true);
+  useNav.setState({ back });
   await select();
-  expect(useNav.getState().current).toEqual({ screen: "home" });
+  useNav.setState({ back: real });
+  expect(back).toHaveBeenCalledTimes(1);
 });

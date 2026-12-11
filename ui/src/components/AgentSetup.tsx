@@ -6,7 +6,7 @@
 
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useState } from "react";
-import { toast } from "@/components/ui/toast";
+import { notify } from "@/lib/notices";
 import { language, useT, type Language } from "@/i18n";
 import * as api from "@/lib/api";
 import { plain, type ChatApp, type ChatGptAdd, type ClaudeAdd } from "@/lib/api";
@@ -30,9 +30,9 @@ export function useAgentSetup() {
       .then(
         () => {
           setCopied(true);
-          toast(t("agentSetup.copied"));
+          notify(t("agentSetup.copied"));
         },
-        (e: unknown) => toast(t("agentSetup.copyFailed", { reason: plain(e) })),
+        (e: unknown) => notify.problem(t("agentSetup.copyFailed", { reason: plain(e) })),
       );
   };
   return { copied, copy };
@@ -60,7 +60,7 @@ export function useAddToChat() {
         void client.invalidateQueries({ queryKey: ["chatApps"] });
       },
       (e: unknown) =>
-        toast.error({ title: t(app === "claude" ? "agentSetup.addFailed" : "agentSetup.chatGptFailed", { reason: plain(e) }) }),
+        notify.problem(t(app === "claude" ? "agentSetup.addFailed" : "agentSetup.chatGptFailed", { reason: plain(e) })),
     );
   };
   const done =

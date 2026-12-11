@@ -1,5 +1,5 @@
 // The bar over every screen: the mark (Back, on a screen stacked over another), the top-level
-// sections, the ask field, settings, and a quiet line saying what the library is doing.
+// sections, the ask field, the notices, settings, and a quiet line saying what the library is doing.
 
 import { isTypeaheadKey } from "@ui-sdk/core";
 import { motion } from "motion/react";
@@ -16,6 +16,7 @@ import { openSettings } from "@/nav/Screens";
 import { openAsk, samePlace, useNav, type Route } from "@/nav/stack";
 import { BackButton } from "./BackButton";
 import { Lamp } from "./Lamp";
+import { openNotices, useNotices } from "./Notices";
 import { Button } from "./ui/button";
 import { viewsOf } from "@/nav/sections";
 
@@ -29,12 +30,6 @@ const SECTIONS = [
   { id: "shows", label: "sections.shows", route: { screen: "wall", kind: "show" } },
   { id: "other", label: "sections.other", route: { screen: "wall", kind: "other" } },
 ] as const satisfies Array<{ id: string; label: string; route: Route }>;
-
-const REVIEW = { id: "review", label: "sections.review", route: { screen: "review" } } as const satisfies {
-  id: string;
-  label: string;
-  route: Route;
-};
 
 const PHASE = {
   scanning: "jobs.scanning",
@@ -68,6 +63,32 @@ function SettingsIcon() {
       <circle cx="16" cy="7" r="2.2" stroke="currentColor" strokeWidth="1.6" />
       <circle cx="10" cy="17" r="2.2" stroke="currentColor" strokeWidth="1.6" />
     </svg>
+  );
+}
+
+/**
+ * The notices as a wall label: blank with nothing waiting, else how many are, and a lit lamp at its
+ * corner while any is new. It keeps its size whatever it says, so the bar never moves.
+ */
+function NoticesIcon({ count, fresh }: { count: number; fresh: boolean }) {
+  return (
+    <span aria-hidden className="relative size-(--bar-icon)">
+      <svg viewBox="0 0 24 24" className="size-full" fill="none">
+        <rect x="3.5" y="5.5" width="17" height="13" rx="1.5" stroke="currentColor" strokeWidth="1.6" />
+        {count === 0 && <path d="M7.5 10.5h9M7.5 13.5h5.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />}
+        {count > 0 && (
+          <text x="12" y="12.5" fontSize="9.5" textAnchor="middle" dominantBaseline="central" fill="currentColor" className="font-display font-title tabular-nums">
+            {count > 9 ? "9+" : count}
+          </text>
+        )}
+      </svg>
+      <span
+        className={cn(
+          "absolute top-[12%] right-[2%] size-(--notice-mark) rounded-full bg-lamp shadow-(--notice-glow) transition-opacity duration-(--dur-screen)",
+          !fresh && "opacity-0",
+        )}
+      />
+    </span>
   );
 }
 
@@ -152,9 +173,8 @@ export function TopBar() {
   const fade = { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: seconds("--dur-screen"), ease: easeOut() } };
   const { data: status } = useStatus();
   const job = jobLine(useJobStatus());
-  const review = status?.needs_review ?? 0;
-  const sections: Array<{ id: string; label: (typeof SECTIONS)[number]["label"] | typeof REVIEW.label; route: Route }> =
-    review > 0 ? [...SECTIONS, REVIEW] : [...SECTIONS];
+  const { notices } = useNotices();
+  const fresh = notices.some((n) => !n.seen);
 
   return (
     <header className="fixed inset-x-0 top-0 z-30 h-(--bar-height) px-edge">
@@ -177,7 +197,7 @@ export function TopBar() {
         </div>
 
         <nav aria-label={t("sections.label")} className="-ml-4 flex items-center gap-1">
-          {sections.map(({ id, label, route }) => {
+          {SECTIONS.map(({ id, label, route }) => {
             const here = samePlace(root, route) || (viewsOf(route)?.some((v) => samePlace(root, v.route)) ?? false);
             return (
               <BarButton
@@ -189,9 +209,6 @@ export function TopBar() {
                 onSelect={() => (here ? toRoot() : replaceRoot(route))}
               >
                 {t(label)}
-                {route.screen === "review" && (
-                  <span className="text-label-faint tabular-nums">{review}</span>
-                )}
               </BarButton>
             );
           })}
@@ -207,6 +224,15 @@ export function TopBar() {
             </p>
           )}
           <AskField label={status?.agent_key ? t("topBar.ask") : t("topBar.search")} />
+          <BarButton
+            focusKey="notices"
+            size="icon"
+            className={cn("size-(--bar-control)", notices.length > 0 && "text-label")}
+            aria-label={notices.length > 0 ? t("notices.waiting", { count: notices.length }) : t("notices.title")}
+            onSelect={openNotices}
+          >
+            <NoticesIcon count={notices.length} fresh={fresh} />
+          </BarButton>
           <BarButton
             focusKey="settings"
             size="icon"

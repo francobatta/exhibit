@@ -9,7 +9,7 @@ import { useScreenBackdrop } from "@/components/Backdrop";
 import { WorkCues } from "@/components/Cues";
 import { Placard } from "@/components/Placard";
 import { ErrorState, Loading } from "@/components/states";
-import { toast } from "@/components/ui/toast";
+import { notify } from "@/lib/notices";
 import { useT } from "@/i18n";
 import { plain, type Item, type Mark, type WorkRef, type WorkView } from "@/lib/api";
 import { facts } from "@/lib/format";
@@ -79,7 +79,7 @@ function Room({ work, view }: { work: WorkRef; view: WorkView }) {
       },
       (e: unknown) => {
         setPending({});
-        toast(plain(e));
+        notify.problem(plain(e));
       },
     );
   };

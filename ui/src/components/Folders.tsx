@@ -10,7 +10,7 @@ import { ChoiceMenu } from "@/components/ChoiceMenu";
 import { confirm } from "@/components/Dialog";
 import { Lamp } from "@/components/Lamp";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@/components/ui/collapsible";
-import { toast } from "@/components/ui/toast";
+import { notify } from "@/lib/notices";
 import { FocusGroup, useFocusItem } from "@/focus/react";
 import { useT } from "@/i18n";
 import * as api from "@/lib/api";
@@ -43,10 +43,10 @@ export function Folders({ id, sources }: { id: string; sources: Source[] }) {
 
   const remove = async (source: Source) => {
     const go = await confirm({ title: t("settings.removeTitle"), body: t("settings.removeBody"), confirm: t("common.remove") });
-    if (go) await api.removeSource(source.id).then(changed, (e: unknown) => toast(plain(e)));
+    if (go) await api.removeSource(source.id).then(changed, (e: unknown) => notify.problem(plain(e)));
   };
   const choices = (source: Source) => [
-    { id: "scan", label: t("folders.scan"), run: () => void api.refresh(source.id).catch((e: unknown) => toast(plain(e))) },
+    { id: "scan", label: t("folders.scan"), run: () => void api.refresh(source.id).catch((e: unknown) => notify.problem(plain(e))) },
     { id: "remove", label: t("folders.remove"), run: () => void remove(source) },
   ];
 

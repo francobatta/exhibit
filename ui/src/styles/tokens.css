@@ -114,7 +114,7 @@
   --bar-control: 3.5rem;
   --bar-icon: 2.25rem;
   --bar-gap: 1.5rem;
-  --bar-field: calc(var(--rail) - var(--bar-control) - var(--bar-gap));
+  --bar-field: calc(var(--rail) - (var(--bar-control) + var(--bar-gap)) * 2);
   /* The row naming a section's views (Movies: Spotlight, All movies) under the bar: its height, the
      size of its names and the space between them. */
   --views-row: 3.5rem;
@@ -143,6 +143,11 @@
   --toast-floor: calc(var(--hint-floor) + var(--hint-glyph) + 1rem + 0.75rem);
   --toast-timer: color-mix(in oklch, var(--label) 35%, transparent);
   --toast-timer-weight: 0.1875rem;
+  /* A notice the owner has not seen carries a small lamp beside its title, lit with a soft glow;
+     the tray hangs at the right edge, the rail's width, so toasts land at the foot of its column. */
+  --notice-mark: 0.625rem;
+  --notice-glow: 0 0 0.875rem color-mix(in oklch, var(--lamp) 65%, transparent);
+  --notice-tray: calc(var(--rail) + var(--space-edge) * 2);
   --placard-measure: 46rem;
   /* The hero placard on Home and Details, wide enough to set its story beside its verdicts. */
   --placard-hero-measure: 80rem;

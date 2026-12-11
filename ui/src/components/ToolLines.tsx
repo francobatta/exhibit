@@ -6,7 +6,7 @@ import * as api from "@/lib/api";
 import { plain } from "@/lib/api";
 import { keys } from "@/lib/queries";
 import { useBrowse } from "./FolderBrowser";
-import { toast } from "./ui/toast";
+import { notify } from "@/lib/notices";
 
 /** Opens the browser on `.exe` files for `tool`, and sets the path picked. */
 export function useSetToolPath() {
@@ -15,7 +15,7 @@ export function useSetToolPath() {
   const set = (tool: api.Tool, path: string | null) =>
     api.setToolPath(tool, path).then(
       () => client.invalidateQueries({ queryKey: keys.tools }),
-      (e: unknown) => toast(plain(e)),
+      (e: unknown) => notify.problem(plain(e)),
     );
   const choose = (tool: api.Tool) =>
     browse({

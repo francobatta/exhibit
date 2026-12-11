@@ -183,12 +183,22 @@ the artwork and from the lamp, one warm white at every hour (owner, 2026-12: not
 - **Hero placard:** the title alone; the story (byline "director, year" over the description)
   beside the verdicts as large figures with their marks beneath; the file in two quiet lines
   (runtime, state, marks; then "English and 2 other languages, 19 subtitles"). Stacks where narrow.
-- **Needs review**, **Ask** (one button from anywhere, on-screen keyboard with a pad; plain search
+- **Needs review** is no section (owner, 2026-12): it opens from a box at the top of Settings >
+  Library while any file waits, and from its notice; Back returns there.
+- **Notices** (owner, 2026-12): one system for all Exhibit tells the owner, as wall labels. A notice
+  shows as a toast at the foot of the rail, lit, for a few seconds; the tray (the bar's label glyph,
+  between Ask and Settings, its count inside it and a lamp at its corner while any is new) opens over
+  that same column. What the library holds stands there until its cause is fixed, each with the one
+  action that fixes it: no player, a drive away, a failed service sync, files to review; it is told
+  as a toast when it arrives or grows. A problem the window meets is told, then kept until
+  dismissed; a note only passes. Opening the tray sees them all (kept in the library, so new means
+  new since last looked). Agents read the same list (`notices`).
+- **Ask** (one button from anywhere, on-screen keyboard with a pad; plain search
   until stage 4; under the library's band, "Not in your library" from TMDB, unlit, each opening its
   room), **First run** (add a folder, offer to download missing tools, MDBList sign-in, then the AI agent):
   Settings walked in order, its steps down Settings' rail and the same boxes beside them, one main
   action and Skip; B goes back a step, to where focus was (2026-12).
-- **Settings:** one screen, in four rooms down a rail (owner, 2026-12): Library (folders, tools, the TMDB cache's size),
+- **Settings:** one screen, in four rooms down a rail (owner, 2026-12): Library (Needs review while any file waits, folders, tools, the TMDB cache's size),
   Services (TMDB, then each service), AI agents (Claude, ChatGPT, another agent, agent key),
   Display (language, dates, full screen, intro). The rail is the rooms' names alone, and a room
   opens on its controls with no lede: a line stays only where the controls would mislead without it

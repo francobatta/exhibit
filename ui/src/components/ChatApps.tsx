@@ -16,7 +16,7 @@ import { cn } from "@/lib/utils";
 import { useAddToChat, useAgentSetup } from "./AgentSetup";
 import { FocusButton } from "./FocusButton";
 import { Check, PlateMark } from "./marks";
-import { toast } from "./ui/toast";
+import { notify } from "@/lib/notices";
 
 const NAME: Record<ChatApp, string> = { claude: "Claude", chatgpt: "ChatGPT" };
 
@@ -38,7 +38,7 @@ export function ChatApps({ id, onDone }: { id: string; onDone?: () => void }) {
   const get = (app: ChatApp) =>
     api.getChatApp(app).then(
       () => setFetching(app),
-      (e: unknown) => toast.error({ title: t("agentSetup.getFailed", { reason: plain(e) }) }),
+      (e: unknown) => notify.problem(t("agentSetup.getFailed", { reason: plain(e) })),
     );
 
   // Only what to do next: where the app stands shows in its check and its action. That stays until

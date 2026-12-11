@@ -490,6 +490,18 @@ export interface LibraryStatus {
   date_format: string;
 }
 
+/**
+ * What the library holds that wants the owner, until its cause is fixed (core `notice`). The id is
+ * stable while it lasts: `player`, `drive:3`, `service:letterboxd`, `review`.
+ */
+export type LibraryNotice = { id: string; seen: boolean } & (
+  | { kind: "no_player" }
+  | { kind: "drive_away"; source: Id; path: string }
+  /** `error` is the code the window words it from (`service.unreachable`). */
+  | { kind: "service_failed"; service: string; error: string }
+  | { kind: "review"; files: number }
+);
+
 export interface Boot {
   status: LibraryStatus;
   imageDir: string;
@@ -701,6 +713,10 @@ export const cast = (id: Id) => invoke<CastMember[]>("cast", { id });
 export const shelf = (shelf: Shelf, limit: number) =>
   invoke<ItemSummary[]>("shelf", { shelf, limit });
 export const needsReview = () => invoke<ItemDetail[]>("needs_review");
+/** What wants the owner now, most pressing first. */
+export const notices = () => invoke<LibraryNotice[]>("notices");
+/** The owner has opened the tray: these stay unlit until they grow or come back. */
+export const markNoticesSeen = (ids: string[]) => invoke<void>("mark_notices_seen", { ids });
 export const history = (limit: number) => invoke<HistoryEntry[]>("history", { limit });
 export const setWatched = (id: Id, watched: boolean) =>
   invoke<void>("set_watched", { id, watched });

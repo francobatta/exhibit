@@ -22,7 +22,7 @@ import { Shelf } from "./Shelf";
 import { looseWork } from "./Work";
 import { TextField } from "./TextField";
 import { Button } from "./ui/button";
-import { toast } from "./ui/toast";
+import { notify } from "@/lib/notices";
 import { Toggle } from "./ui/toggle";
 
 /** A candidate hung as a work: its cached poster, else a typographic poster of its title. Its id is its place in the list. */
@@ -157,7 +157,7 @@ function Search({ detail, onDone }: { detail: ItemDetail; onDone: () => void }) 
   const apply = useApplyMatch();
   const choose = (c: Candidate) => {
     onDone();
-    apply.mutateAsync({ id: item.id, tmdbId: c.tmdb_id, kind: c.kind }).catch((e: unknown) => toast(plain(e)));
+    apply.mutateAsync({ id: item.id, tmdbId: c.tmdb_id, kind: c.kind }).catch((e: unknown) => notify.problem(plain(e)));
   };
   const candidates = results.data ?? [];
 

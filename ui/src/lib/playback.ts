@@ -7,7 +7,7 @@
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { create } from "zustand";
-import { toast } from "@/components/ui/toast";
+import { notify } from "@/lib/notices";
 import { t } from "@/i18n";
 import { useNav } from "@/nav/stack";
 import * as api from "./api";
@@ -91,7 +91,7 @@ export function tell(e: unknown): void {
     usePlayback.setState({ problem: { message: plain(e) }, problemOpen: true });
     return;
   }
-  toast.error({ title: plain(e), description: advice(e) });
+  notify.problem({ title: plain(e), body: advice(e) });
 }
 
 function ended(p: PlayEnded, client: QueryClient): void {

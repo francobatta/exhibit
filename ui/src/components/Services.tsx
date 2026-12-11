@@ -13,7 +13,7 @@ import { SignIn } from "@/components/SignIn";
 import { TextField } from "@/components/TextField";
 import { TmdbLogo } from "@/components/TmdbLogo";
 import { Check, PlateMark } from "@/components/marks";
-import { toast } from "@/components/ui/toast";
+import { notify } from "@/lib/notices";
 import { focusItem } from "@/focus/bridge";
 import { FocusGroup } from "@/focus/react";
 import { translated, useT } from "@/i18n";
@@ -71,7 +71,7 @@ export function Tmdb({ status, focusPrefix = "tmdb", onSaved }: { status: Pick<L
   const [overriding, setOverriding] = useState(false);
   const saved = () => {
     check.start();
-    api.identify("unmatched_and_review").catch((e: unknown) => toast(plain(e)));
+    api.identify("unmatched_and_review").catch((e: unknown) => notify.problem(plain(e)));
     onSaved?.();
   };
   const using = own ? t("settings.tmdbUsingOwn") : builtin ? t("settings.tmdbUsingBuiltin") : t("settings.tmdbNoKey");
@@ -225,7 +225,7 @@ export function ServiceLine({ view }: { view: ServiceView }) {
     focusItem(key("history"));
   };
   const bring = (path: string) => {
-    importExport.mutate({ id, path }, { onError: (e) => toast(plain(e)) });
+    importExport.mutate({ id, path }, { onError: (e) => notify.problem(plain(e)) });
     closeStep();
   };
   const save = () => {
@@ -262,7 +262,7 @@ export function ServiceLine({ view }: { view: ServiceView }) {
           setConnectError(null);
           setStep(false);
         },
-        onError: (e) => toast(plain(e)),
+        onError: (e) => notify.problem(plain(e)),
       },
     );
   };
@@ -320,7 +320,7 @@ export function ServiceLine({ view }: { view: ServiceView }) {
             note={serviceRole(view, t)}
             on={on}
             state={on ? t("services.on") : t("services.off")}
-            onChange={(next) => setEnabled.mutate({ id, on: next }, { onError: (e) => toast(plain(e)) })}
+            onChange={(next) => setEnabled.mutate({ id, on: next }, { onError: (e) => notify.problem(plain(e)) })}
           />
         </FocusGroup>
       }
@@ -381,7 +381,7 @@ export function ServiceLine({ view }: { view: ServiceView }) {
                     {t("services.bringIt")}
                   </FocusButton>
                 )}
-                <FocusButton focusKey={key("open")} onBack={closeStep} onSelect={() => void api.openExportPage(id).catch((e: unknown) => toast(plain(e)))}>
+                <FocusButton focusKey={key("open")} onBack={closeStep} onSelect={() => void api.openExportPage(id).catch((e: unknown) => notify.problem(plain(e)))}>
                   {t("services.openExport", { service: name })}
                 </FocusButton>
                 <FocusButton

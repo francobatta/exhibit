@@ -44,6 +44,7 @@ export const keys = {
   spotlight: ["library", "spotlight"] as const,
   cast: (id: Id) => ["library", "cast", id] as const,
   needsReview: ["library", "needs-review"] as const,
+  notices: ["library", "notices"] as const,
   services: ["library", "services"] as const,
   ask: (text: string) => ["library", "ask", text] as const,
   // Under "library": what each found work's marks say changes with the library.
@@ -312,9 +313,22 @@ export function useSetCache() {
   });
 }
 
-/** The media tools, detected afresh each time a screen showing them opens, and after a path is set. */
+/**
+ * The media tools, detected afresh each time a screen showing them opens, and after a path is set
+ * or a download ends. The notices are asked again with them: whether anything can play is one.
+ */
 export function useTools() {
-  return useQuery({ queryKey: keys.tools, queryFn: api.detectTools, staleTime: 0, refetchOnMount: "always" });
+  const client = useQueryClient();
+  return useQuery({
+    queryKey: keys.tools,
+    queryFn: async () => {
+      const tools = await api.detectTools();
+      void client.invalidateQueries({ queryKey: keys.notices });
+      return tools;
+    },
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
 }
 
 /**
@@ -363,6 +377,23 @@ export function useFullscreen() {
 
 export function useNeedsReview() {
   return useQuery({ queryKey: keys.needsReview, queryFn: api.needsReview });
+}
+
+/** What the library holds that wants the owner; a library change asks again. */
+export function useLibraryNotices() {
+  return useQuery({ queryKey: keys.notices, queryFn: api.notices });
+}
+
+/** Marks notices seen, unlit at once. */
+export function useMarkNoticesSeen() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (ids: string[]) => api.markNoticesSeen(ids),
+    onMutate: (ids) => {
+      client.setQueryData<api.LibraryNotice[]>(keys.notices, (all) => all?.map((n) => (ids.includes(n.id) ? { ...n, seen: true } : n)));
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: keys.notices }),
+  });
 }
 
 /**

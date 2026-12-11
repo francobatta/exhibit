@@ -21,7 +21,7 @@ import { SignIn } from "@/components/SignIn";
 import { ToolBox } from "@/components/ToolBox";
 import { useSetToolPath } from "@/components/ToolLines";
 import { DownloadBox } from "@/components/ToolsDownload";
-import { toast } from "@/components/ui/toast";
+import { notify } from "@/lib/notices";
 import { focusItem } from "@/focus/bridge";
 import { FocusGroup, FocusScope } from "@/focus/react";
 import { useT } from "@/i18n";
@@ -206,7 +206,7 @@ function FolderStep({ sources, onNext }: { sources: Source[]; onNext: () => void
         // Adding queues the folder's first scan: the library fills in behind the next steps.
         api.addSource(path).then(
           () => void client.invalidateQueries({ queryKey: keys.library }),
-          (e: unknown) => toast(plain(e)),
+          (e: unknown) => notify.problem(plain(e)),
         );
       },
     });

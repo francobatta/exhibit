@@ -29,7 +29,6 @@
     "shows": "Shows",
     "episodes": "Episodes",
     "other": "Other",
-    "review": "Needs review",
     "spotlight": "Spotlight",
     "allMovies": "All movies"
   },
@@ -37,6 +36,27 @@
     "ask": "Ask for something",
     "search": "Search the library",
     "settings": "Settings"
+  },
+  "notices": {
+    "title": "Notices",
+    "waiting_one": "Notices, {{count, number}} waiting",
+    "waiting_other": "Notices, {{count, number}} waiting",
+    "empty": "Nothing needs you.",
+    "emptyBody": "When a drive goes away, a file needs a look or something fails, it waits here until it is dealt with.",
+    "dismiss": "Dismiss",
+    "noPlayer": "Nothing can play yet",
+    "noPlayerBody": "Exhibit plays with mpv, and it is not on this PC. Download it in $t(settings.title).",
+    "getPlayer": "Get mpv",
+    "driveAway": "The drive for {{path}} is not connected",
+    "driveAwayBody": "Its works wait for it. Connect the drive, or remove the folder in $t(settings.title).",
+    "seeFolders": "Open folders",
+    "serviceFailed": "{{service}} could not sync",
+    "openService": "Open {{service}}",
+    "review_one": "{{count, number}} file needs review",
+    "review_other": "{{count, number}} files need review",
+    "reviewBody_one": "Exhibit could not tell for sure what it is. Choose a match, or send it to Other.",
+    "reviewBody_other": "Exhibit could not tell for sure what they are. Choose a match for each, or send it to Other.",
+    "reviewThem": "Review"
   },
   "jobs": {
     "scanning": "Scanning",
@@ -357,7 +377,6 @@
     "readFailed": "The list could not be read. Try again, or restart Exhibit if it keeps happening.",
     "empty": "Nothing needs review.",
     "emptyBody": "When Exhibit cannot tell what a file is, it asks here.",
-    "goHome": "Go to Home",
     "readAs": "Read as {{title}}",
     "possibleMatches_one": "{{count, number}} possible match",
     "possibleMatches_other": "{{count, number}} possible matches",

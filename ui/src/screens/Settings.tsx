@@ -17,6 +17,7 @@ import { FocusButton } from "@/components/FocusButton";
 import { useBrowse } from "@/components/FolderBrowser";
 import { Folders } from "@/components/Folders";
 import { Lamp } from "@/components/Lamp";
+import { PlateMark } from "@/components/marks";
 import { SecretForm } from "@/components/SecretForm";
 import { ServiceLine, Tmdb } from "@/components/Services";
 import { Group, line, SwitchRow } from "@/components/SettingParts";
@@ -25,7 +26,7 @@ import { useSetToolPath } from "@/components/ToolLines";
 import { DownloadBox } from "@/components/ToolsDownload";
 import { ErrorState, Loading } from "@/components/states";
 import { Tabs, TabsList, TabsMarker, TabsPanel, TabsTab } from "@/components/ui/tabs";
-import { toast } from "@/components/ui/toast";
+import { notify } from "@/lib/notices";
 import { Toggle } from "@/components/ui/toggle";
 import { focusItem, useFocusState } from "@/focus/bridge";
 import { FocusGroup, FocusScope, useFocusItem, useInputMode } from "@/focus/react";
@@ -45,7 +46,7 @@ import { plain, type LibraryStatus, type Source, type ToolStatus } from "@/lib/a
 import { writeDate } from "@/lib/format";
 import { keys, useCacheStatus, useFullscreen, useServices, useSetCache, useStatus, useTools } from "@/lib/queries";
 import { cn } from "@/lib/utils";
-import type { SettingsPart } from "@/nav/stack";
+import { useNav, type SettingsPart } from "@/nav/stack";
 
 type Room = "library" | "services" | "agents" | "display";
 const ROOMS: readonly Room[] = ["library", "services", "agents", "display"];
@@ -54,17 +55,20 @@ const ROOMS: readonly Room[] = ["library", "services", "agents", "display"];
 let lastRoom: Room = "library";
 
 function roomOf(part: SettingsPart | undefined): Room {
-  if (part === "tools") return "library";
-  if (part === "tmdb") return "services";
+  if (part === "tools" || part === "folders") return "library";
+  if (part === "tmdb" || part === "services") return "services";
   return lastRoom;
 }
 
 /**
  * Where focus lands as Settings opens: the open room's name, or the control that fixes what sent
  * the owner here. For mpv, the download when it is missing; its path when one set by hand fails.
+ * For a drive that is away, its folder's tile.
  */
-function settingsLanding(part: SettingsPart | undefined, tools: ToolStatus[]): string {
+function settingsLanding(part: SettingsPart | undefined, tools: ToolStatus[], sources: Source[]): string {
   if (part === "tmdb") return "tmdb:field";
+  const away = sources.find((s) => !s.online);
+  if (part === "folders" && away !== undefined) return `folders:${away.id}`;
   if (part !== "tools") return `room:${roomOf(part)}`;
   const mpv = tools.find((t) => t.tool === "mpv");
   return mpv?.source === "manual" ? "tool:mpv:set" : "tools:download";
@@ -96,7 +100,7 @@ function Rooms({ status, tools, part }: { status: LibraryStatus; tools: ToolStat
   const t = useT();
   const mode = useInputMode();
   // Where to land is fixed as Settings opens, so detecting the tools again never moves focus.
-  const [landing] = useState(() => settingsLanding(part, tools));
+  const [landing] = useState(() => settingsLanding(part, tools, status.sources));
   const [room, setRoom] = useState<Room>(() => roomOf(part));
   const open = (next: Room) => {
     lastRoom = next;
@@ -144,7 +148,7 @@ function Rooms({ status, tools, part }: { status: LibraryStatus; tools: ToolStat
             >
               {/* A room opens on its first group, without the rule that parts it from the one above. */}
               <div className="flex max-w-(--settings-measure) flex-col gap-16 pt-1 pb-(--space-light) [&>:first-child_[data-rule]]:border-t-0 [&>:first-child_[data-rule]]:pt-0">
-                {r === "library" && <LibraryRoom sources={status.sources} tools={tools} />}
+                {r === "library" && <LibraryRoom status={status} tools={tools} />}
                 {r === "services" && <ServicesRoom status={status} />}
                 {r === "agents" && <AgentsRoom status={status} />}
                 {r === "display" && <DisplayRoom intro={status.intro} />}
@@ -228,13 +232,44 @@ function backToRail(target: EventTarget, room: Room): boolean {
   return !beside && focusItem(`room:${room}`);
 }
 
-function LibraryRoom({ sources, tools }: { sources: Source[]; tools: ToolStatus[] }) {
+function LibraryRoom({ status, tools }: { status: LibraryStatus; tools: ToolStatus[] }) {
   return (
     <>
-      <FoldersGroup sources={sources} />
+      {status.needs_review > 0 && <ReviewBox files={status.needs_review} />}
+      <FoldersGroup sources={status.sources} />
       <Tools tools={tools} />
       <Lookups />
     </>
+  );
+}
+
+/**
+ * Files Exhibit could not tell for sure, first in the room while there are any: one box the width
+ * of the room, so Up from anything under it lands there, that opens Needs review.
+ */
+function ReviewBox({ files }: { files: number }) {
+  const t = useT();
+  return (
+    <FocusGroup id="review-open" orientation="vertical">
+      <FocusButton
+        focusKey="review:open"
+        variant="box"
+        onSelect={() => useNav.getState().push({ screen: "review" })}
+        className="h-auto w-full justify-start gap-8 px-8 py-6 text-left whitespace-normal"
+      >
+        <span aria-hidden className="size-(--app-mark) shrink-0">
+          <PlateMark>
+            <rect x="5" y="6" width="9" height="12" rx="1" />
+            <path d="M17 9v9M20 11v7" />
+          </PlateMark>
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col gap-2">
+          <span className="font-display text-title font-title tracking-title text-label">{t("notices.review", { count: files })}</span>
+          <span className="font-reading text-lead leading-reading font-text text-label-dim">{t("notices.reviewBody", { count: files })}</span>
+        </span>
+        <span className="shrink-0 font-display text-lead font-ui text-label">{t("notices.reviewThem")}</span>
+      </FocusButton>
+    </FocusGroup>
   );
 }
 
@@ -250,7 +285,7 @@ function FoldersGroup({ sources }: { sources: Source[] }) {
       onPick: (path) => {
         api.addSource(path).then(
           () => void client.invalidateQueries({ queryKey: keys.library }),
-          (e: unknown) => toast(plain(e)),
+          (e: unknown) => notify.problem(plain(e)),
         );
       },
     });
@@ -265,7 +300,7 @@ function FoldersGroup({ sources }: { sources: Source[] }) {
             {t("settings.addFolder")}
           </FocusButton>
           {!none && (
-            <FocusButton focusKey="folders:scan" onSelect={() => api.refresh(null).catch((e: unknown) => toast(plain(e)))}>
+            <FocusButton focusKey="folders:scan" onSelect={() => api.refresh(null).catch((e: unknown) => notify.problem(plain(e)))}>
               {t("folders.scanAll")}
             </FocusButton>
           )}
@@ -298,7 +333,7 @@ function Lookups() {
   const set = useSetCache();
   if (status === undefined) return null;
   const sizes = CACHE_SIZES.includes(status.limit_mb) ? CACHE_SIZES : [...CACHE_SIZES, status.limit_mb].sort((a, b) => a - b);
-  const run = (mb: number | null) => set.mutateAsync({ mb }).catch((e: unknown) => toast(plain(e)));
+  const run = (mb: number | null) => set.mutateAsync({ mb }).catch((e: unknown) => notify.problem(plain(e)));
   return (
     <Group title={t("settings.lookups")} note={t("settings.lookupsNote")}>
       <Choices
@@ -396,7 +431,7 @@ function LanguageGroup() {
       () => client.invalidateQueries({ queryKey: keys.library }),
       (e: unknown) => {
         setLocale(before, null);
-        toast(plain(e));
+        notify.problem(plain(e));
       },
     );
   };
@@ -427,7 +462,7 @@ function DatesGroup() {
       () => client.invalidateQueries({ queryKey: keys.status }),
       (e: unknown) => {
         setLocale(null, before);
-        toast(plain(e));
+        notify.problem(plain(e));
       },
     );
   };
@@ -513,7 +548,7 @@ function Screen({ intro }: { intro: boolean }) {
   const setIntro = (next: boolean) =>
     api.setIntro(next).then(
       () => client.invalidateQueries({ queryKey: keys.status }),
-      (e: unknown) => toast(plain(e)),
+      (e: unknown) => notify.problem(plain(e)),
     );
   return (
     <section aria-label={t("settings.display")} className="flex flex-col gap-8 border-t border-line pt-8" data-rule>
@@ -524,7 +559,7 @@ function Screen({ intro }: { intro: boolean }) {
             focusKey="display:fullscreen"
             name={t("settings.fullScreen")}
             on={on}
-            onChange={(next) => set(next).catch((e: unknown) => toast(plain(e)))}
+            onChange={(next) => set(next).catch((e: unknown) => notify.problem(plain(e)))}
           />
         )}
         <SwitchRow
