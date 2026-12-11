@@ -193,6 +193,11 @@ the artwork and from the lamp, one warm white at every hour (owner, 2026-12: not
   as a toast when it arrives or grows. A problem the window meets is told, then kept until
   dismissed; a note only passes. Opening the tray sees them all (kept in the library, so new means
   new since last looked). Agents read the same list (`notices`).
+- **The bar's corner** (owner, 2026-12): the search field is the bar's widest thing, so it reads
+  from the couch as the way in: wide, taller than the bar's other controls, in the bar's own type,
+  a magnifier before its words and the device's search button after them (Y, `/`, none for the
+  mouse); it gives way before the sections do. Notices and Settings are larger icons, named
+  beneath them on focus or hover (UI SDK Tooltip).
 - **Ask** (one button from anywhere, on-screen keyboard with a pad; plain search
   until stage 4; under the library's band, "Not in your library" from TMDB, unlit, each opening its
   room), **First run** (add a folder, offer to download missing tools, MDBList sign-in, then the AI agent):

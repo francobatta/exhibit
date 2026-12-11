@@ -103,18 +103,29 @@
   /* The column at the window's right edge that the search field and settings, a section's views and
      the wall's panel share, so all three start on one line. */
   --rail: 27rem;
-  /* The top bar, read from across the room: its height, the size of its sections, the mark and the
-     search field's words, a control's height (a section, the field, settings), settings' icon, and
-     the field's width. Pages start --space-bar down: the bar, and under a section's views their row. */
+  /* The top bar, read from across the room: its height, the size of its sections and the mark, a
+     control's height (a section, the notices, settings) and its icon, and the gap between them.
+     Pages start --space-bar down: the bar, and under a section's views their row. */
   --bar-height: 7.5rem;
   --space-bar: var(--bar-height);
   --size-bar: 1.5rem;
   --size-bar-mark: 1.75rem;
-  --size-bar-field: 1.25rem;
-  --bar-control: 3.5rem;
-  --bar-icon: 2.25rem;
-  --bar-gap: 1.5rem;
-  --bar-field: calc(var(--rail) - (var(--bar-control) + var(--bar-gap)) * 2);
+  --bar-control: 4rem;
+  --bar-icon: 2.75rem;
+  --bar-gap: 1.25rem;
+  /* The search field is the bar's widest thing, so it reads as the way into the library from the
+     couch: its width (it gives way first to the sections), height, words, glass and the inset of
+     its glyphs. The library's quiet status line beside it is held to --bar-job. */
+  --bar-field: 42rem;
+  --bar-field-least: 24rem;
+  --bar-field-height: 4.5rem;
+  --size-bar-field: 1.5rem;
+  --bar-field-glyph: 1.75rem;
+  --bar-field-pad: 1.5rem;
+  --bar-field-fill: color-mix(in oklch, var(--wall) 55%, transparent);
+  --bar-job: 24rem;
+  /* A tooltip naming an icon control: its gap under the control. */
+  --tip-gap: 0.75rem;
   /* The row naming a section's views (Movies: Spotlight, All movies) under the bar: its height, the
      size of its names and the space between them. */
   --views-row: 3.5rem;
