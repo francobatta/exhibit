@@ -1200,7 +1200,7 @@ dependencies = [
 
 [[package]]
 name = "exhibit-app"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "exhibit-core",
  "exhibit-mcp",
@@ -1221,7 +1221,7 @@ dependencies = [
 
 [[package]]
 name = "exhibit-cli"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "clap",
  "exhibit-core",
@@ -1234,7 +1234,7 @@ dependencies = [
 
 [[package]]
 name = "exhibit-core"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "keyring",
  "regex",
@@ -1253,7 +1253,7 @@ dependencies = [
 
 [[package]]
 name = "exhibit-letterboxd"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "csv",
  "exhibit-core",
@@ -1263,7 +1263,7 @@ dependencies = [
 
 [[package]]
 name = "exhibit-mcp"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "base64 0.23.1",
  "exhibit-core",
@@ -1280,7 +1280,7 @@ dependencies = [
 
 [[package]]
 name = "exhibit-mdblist"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "exhibit-core",
  "serde_json",
@@ -1288,7 +1288,7 @@ dependencies = [
 
 [[package]]
 name = "exhibit-services"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "exhibit-core",
  "exhibit-letterboxd",
@@ -1298,7 +1298,7 @@ dependencies = [
 
 [[package]]
 name = "exhibit-wikidata"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "exhibit-core",
  "serde_json",
