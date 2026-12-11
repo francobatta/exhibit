@@ -587,7 +587,13 @@ export function FocusScope({
         modal
         dismissible={false}
         onOpenChangeComplete={(next) => {
-          if (!next) latest.current.onClosed?.();
+          if (next) return;
+          // UI SDK (beta.25) can run this with focus dropped to the body and not yet returned;
+          // what follows, like a confirm, must see it back where it was.
+          const a = document.activeElement;
+          const content = node?.closest('[role="dialog"]') ?? node;
+          if (a === null || a === document.body || content?.contains(a)) back.current()?.focus({ preventScroll: true });
+          latest.current.onClosed?.();
         }}
         onDismissAttempt={(details) => {
           // The Dialog takes Escape on its content and marks it handled, so the bridge's
