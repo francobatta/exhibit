@@ -33,8 +33,11 @@ $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 
 if ($Stop) {
+    # Exhibit counts only when it runs from this repo: the owner's installed copy, and the
+    # `Exhibit.exe mcp` servers agents start from it, are left alone.
     $mine = Get-CimInstance Win32_Process | Where-Object {
-        ($_.Name -in "exhibit-app.exe", "Exhibit.exe") -or
+        ($_.Name -in "exhibit-app.exe", "Exhibit.exe" -and $_.ExecutablePath -and
+            $_.ExecutablePath.StartsWith("$repo\", [StringComparison]::OrdinalIgnoreCase)) -or
         ($_.CommandLine -and $_.CommandLine.Contains($repo) -and
             ($_.CommandLine -match "vite|tauri"))
     }

@@ -1,5 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
-import { Toast, ToastAction, ToastDescription, ToastRegion, ToastTitle } from "@ui-sdk/react/toast";
+import { Toast, ToastAction, ToastDescription, ToastProgress, ToastRegion, ToastTitle } from "@ui-sdk/react/toast";
 import { useT } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "./button";
@@ -30,7 +29,6 @@ export function NewMark({ lit }: { lit: boolean }) {
  */
 export function Toaster() {
   const t = useT();
-  const away = useAway();
   return (
     <ToastRegion
       side="bottom"
@@ -38,13 +36,12 @@ export function Toaster() {
       maxVisible={3}
       shortcut={null}
       aria-label={t("notices.title")}
-      data-away={away || undefined}
       className={cn(
         "fixed right-edge bottom-(--toast-floor) z-50 h-(--toast-front-height) w-(--rail)",
         "data-expanded:h-[calc(var(--toast-stack-height)+(var(--toast-count)-1)*0.75rem)]",
       )}
     >
-      {(item) => (
+      {() => (
         <Toast
           className={cn(
             placard,
@@ -64,33 +61,9 @@ export function Toaster() {
             <ToastDescription className={placardBody} />
           </div>
           <ToastAction className={buttonVariants({ variant: "line", size: "sm" })} />
-          {Number.isFinite(item.duration) && (
-            <span
-              key={item.version}
-              aria-hidden
-              className="toast-timer"
-              style={{ "--toast-ms": `${item.duration}ms` } as CSSProperties}
-            />
-          )}
+          <ToastProgress className="toast-timer" />
         </Toast>
       )}
     </ToastRegion>
   );
-}
-
-// The SDK holds toast timers while the window is inactive or hidden; the timer line holds with them.
-function useAway(): boolean {
-  const [away, setAway] = useState(() => !document.hasFocus() || document.hidden);
-  useEffect(() => {
-    const check = () => setAway(!document.hasFocus() || document.hidden);
-    window.addEventListener("focus", check);
-    window.addEventListener("blur", check);
-    document.addEventListener("visibilitychange", check);
-    return () => {
-      window.removeEventListener("focus", check);
-      window.removeEventListener("blur", check);
-      document.removeEventListener("visibilitychange", check);
-    };
-  }, []);
-  return away;
 }
