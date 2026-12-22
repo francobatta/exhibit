@@ -31,7 +31,7 @@ A screen that looks right but stutters is not finished. Fluency is a requirement
   - Grids and shelves hold 60 fps with 5,000 items. They are virtualised, and artwork loads at the size it is shown.
   - Animate only `transform`, `opacity` and `filter`.
   - Keep data cached and current with TanStack Query, so a screen never waits for something it has already loaded.
-  - The `?fps` check is how you measure this.
+  - No frame meter exists yet. Judge smoothness in the running window, and say that is how you checked it.
 
 Build tastefully. Every element earns its place, and one strong idea beats five decorations. If you are unsure, show the owner before you apply a visual change widely.
 
@@ -41,19 +41,15 @@ Vercel UI SDK (`@ui-sdk/react` over `@ui-sdk/core`, in beta) is the behaviour la
 - Follow the `ui-sdk` skill. Read `ui/node_modules/@ui-sdk/react/docs/llms.txt` first, then only the component pages you need. Never write its API from memory, because the beta changes between releases.
 - Import each component from its own entry (`@ui-sdk/react/dialog`). Never import `@ui-sdk/core/internal/*`.
 - Don't hand-roll what the SDK ships. A `role="listbox|menu|dialog|tablist|switch|slider|..."` on a plain `div` is almost always a bug.
-- If the SDK doesn't ship a component, build it from `@ui-sdk/core` behaviours. Search `docs/core.md` by heading; it is over 300 KB, so don't read it whole.
+- If the SDK doesn't ship a component, build it from `@ui-sdk/core` behaviours. Search `ui/node_modules/@ui-sdk/react/docs/core.md` by heading; it is over 300 KB, so don't read it whole.
 - Style from state: use `data-slot`, `data-open`, `data-pressed` and the component's CSS variables. Never use inline styles for state.
 - Owned primitives (shadcn conventions) live in `ui/src/components/ui/`. Wrap SDK parts there once, and use the wrappers everywhere else.
 - SDK focus must work with Exhibit's focus system in `ui/src/focus/`. Check every new control with a gamepad d-pad, the keyboard and the mouse.
 
 ## Running the app
-Use the `/dev` skill (`.claude/skills/dev/SKILL.md`).
-
-- Start: `scripts/dev.ps1 -Cdp`, in the background.
-- Drive and screenshot: `bun scripts/cdp.ts keys|shot|eval`.
-- Stop: `scripts/dev.ps1 -Stop`.
-
-To build, tag and publish a Windows release, use the `/release` skill (`.claude/skills/release/SKILL.md`, which runs `scripts/release.ps1`).
+- Open and stop the app with the `/dev` skill.
+- Drive and screenshot it with `bun scripts/cdp.ts keys|shot|eval`.
+- Build, tag and publish a Windows release with the `/release` skill.
 
 When you change the UI, look at the result in the running window before you say it works. A screenshot shows the look; also drive the change with keys to check its motion and focus.
 
@@ -62,7 +58,7 @@ When you change the UI, look at the result in the running window before you say 
 - `.superpowers/README.md` (git-ignored) holds only what is in flight, what comes next, known small debts and the dev library's facts.
 
 ## How a feature is built
-This section overrides the superpowers process skills. Unless the owner asks for them, don't brainstorm through a visual companion, write specs or plans, run subagent-driven development, or write per-task briefs, reports or reviews.
+Build first. Unless the owner asks for them, skip brainstorming rounds, specs, plans, subagent-driven development and per-task briefs, reports or reviews, whatever a skill says.
 
 1. **Read only what the feature touches:** the relevant sections of `docs/design.md`, the status file, and the code (grep first). Old specs live in git history; don't dig them up.
 2. **Ask only what the owner alone can decide,** such as scope or a visual direction. Ask once, in chat, with a recommendation. For a new look, build a first version and show a screenshot instead of describing options.
